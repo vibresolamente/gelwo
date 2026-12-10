@@ -44,6 +44,8 @@ export interface StoreProduct {
   supplierStatus: SupplierStatus;
   fulfilmentEstimate: string;
   warranty: string;
+  stockQuantity: number;
+  trackingNumber: string;
   shortDescription: string;
   description: string;
   specifications: { label: string; value: string }[];
@@ -139,6 +141,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Supplier Available",
     fulfilmentEstimate: "2–4 Business Days (Supplier Confirmed)",
     warranty: "12 Months Manufacturer Warranty",
+    stockQuantity: 15,
+    trackingNumber: "TRK-GLW-BIO-001",
     shortDescription: "Fingerprint & RFID attendance terminal with TCP/IP, USB host and built-in backup battery.",
     description:
       "Reliable biometric attendance and door-access control terminal ideal for offices, schools, clinics and commercial facilities. Sourced directly from verified ZKTeco distributors upon order confirmation.",
@@ -169,6 +173,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Supplier Available",
     fulfilmentEstimate: "2–5 Business Days",
     warranty: "12 Months HP Care Warranty",
+    stockQuantity: 8,
+    trackingNumber: "TRK-GLW-ICT-004",
     shortDescription: "14-inch FHD IPS business laptop powered by Intel Core i7, 16GB RAM and 512GB NVMe SSD.",
     description:
       "Built for corporate, institutional and executive workloads with enterprise security, spill-resistant keyboard and fast SSD storage. Supplier stock and current KSh pricing are verified prior to payment.",
@@ -199,6 +205,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Supplier Available",
     fulfilmentEstimate: "3–5 Business Days",
     warranty: "24 Months Limited Warranty",
+    stockQuantity: 6,
+    trackingNumber: "TRK-GLW-SOL-002",
     shortDescription: "Pure sine wave 5kVA hybrid inverter supporting lithium & gel batteries with solar MPPT.",
     description:
       "High-efficiency hybrid solar inverter designed for offices, clinics, schools and residential backup systems. GELWO confirms supplier availability and compatibility before issuing final payment confirmation.",
@@ -229,6 +237,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Supplier Available",
     fulfilmentEstimate: "2–3 Business Days",
     warranty: "12 Months Epson Warranty",
+    stockQuantity: 12,
+    trackingNumber: "TRK-GLW-ICT-011",
     shortDescription: "Ultra-low-cost ink tank print, scan and copy multifunction printer with Wi-Fi Direct.",
     description:
       "Ideal for busy offices and schools needing reliable, economical colour and monochrome printing.",
@@ -257,6 +267,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Supplier Available",
     fulfilmentEstimate: "1–3 Business Days",
     warranty: "Quality Guaranteed",
+    stockQuantity: 40,
+    trackingNumber: "TRK-GLW-STN-001",
     shortDescription: "2 cartons (10 reams) of 80gsm A4 paper bundled with box files, pens and sticky notes.",
     description:
       "Convenient office replenishment bundle for SMEs, schools and administrative departments. Bulk institutional discounts available via quotation.",
@@ -284,6 +296,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Confirming with Supplier",
     fulfilmentEstimate: "3–6 Business Days",
     warranty: "12 Months Manufacturer Warranty",
+    stockQuantity: 5,
+    trackingNumber: "TRK-GLW-ELC-003",
     shortDescription: "12-way TPN metal-clad distribution board with Type 2 surge arrester and MCB set.",
     description:
       "Complete commercial power distribution and surge protection assembly suitable for offices, workshops and institutional buildings.",
@@ -310,6 +324,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Supplier Available",
     fulfilmentEstimate: "3–5 Business Days after Artwork Approval",
     warranty: "Print Quality Guarantee",
+    stockQuantity: 20,
+    trackingNumber: "TRK-GLW-PRT-002",
     shortDescription: "2 wide-base 85×200cm roll-up banners, 20 branded lanyards and 100 corporate folders.",
     description:
       "Complete corporate visibility package for conferences, receptions and institutional events.",
@@ -338,6 +354,8 @@ export const STORE_PRODUCTS: StoreProduct[] = [
     supplierStatus: "Quote Required",
     fulfilmentEstimate: "Quoted Based on Volume & Schedule",
     warranty: "Batch Quality Verified",
+    stockQuantity: 100,
+    trackingNumber: "TRK-GLW-GEN-009",
     shortDescription: "Custom-configured monthly or quarterly supply pack for schools, clinics and offices.",
     description:
       "Tailored general supply procurement covering cleaning agents, tissue dispensers, safety gear and pantry consumables. Request a formal KES quotation for your exact quantities.",

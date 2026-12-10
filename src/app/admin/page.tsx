@@ -67,12 +67,16 @@ export default function AdminPortalPage() {
     addSupplier,
     createPurchaseOrder,
     respondToQuote,
+    updateServiceRequestStatus,
     addCatalogProduct,
+    editCatalogProduct,
+    restockCatalogProduct,
     deleteCatalogProduct,
     addCatalogCategory,
     deleteCatalogCategory,
     toggleCatalogCategoryActive,
     addCatalogService,
+    editCatalogService,
     deleteCatalogService,
     addServiceCategory,
     deleteServiceCategory,
@@ -93,12 +97,15 @@ export default function AdminPortalPage() {
     customers[0]?.id || ""
   );
   const [adminChatText, setAdminChatText] = useState("");
+  const [dnDocType, setDnDocType] = useState<"DELIVERY_NOTE" | "INVOICE" | "RECEIPT">("DELIVERY_NOTE");
   const [dnOrderRef, setDnOrderRef] = useState("");
   const [dnNotes, setDnNotes] = useState("");
   const [dnFile, setDnFile] = useState<{ name: string; dataUrl: string } | null>(
     null
   );
   const [dnSentNotice, setDnSentNotice] = useState<string | null>(null);
+  const [editingProdId, setEditingProdId] = useState<string | null>(null);
+  const [editingSrvSlug, setEditingSrvSlug] = useState<string | null>(null);
 
   // Live Order Tracking state per orderRef
   const [trackingDrafts, setTrackingDrafts] = useState<
@@ -127,6 +134,8 @@ export default function AdminPortalPage() {
   const [newProdBrand, setNewProdBrand] = useState("");
   const [newProdModel, setNewProdModel] = useState("");
   const [newProdPrice, setNewProdPrice] = useState("");
+  const [newProdStock, setNewProdStock] = useState("10");
+  const [newProdTracking, setNewProdTracking] = useState("");
   const [newProdWarranty, setNewProdWarranty] = useState("12 Months Warranty");
   const [newProdFulfilment, setNewProdFulfilment] = useState("2–4 Business Days");
   const [newProdDesc, setNewProdDesc] = useState("");
@@ -158,13 +167,23 @@ export default function AdminPortalPage() {
       .catch(() => setHealthInfo(null));
   }, [isAdminAuthed]);
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (adminEmail.trim() && adminPass.trim().length >= 4) {
-      setIsAdminAuthed(true);
-      setAuthError(null);
-    } else {
-      setAuthError("Enter valid administrator credentials.");
+    setAuthError(null);
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: adminEmail, password: adminPass }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setIsAdminAuthed(true);
+      } else {
+        setAuthError(data.error || "Invalid administrator credentials.");
+      }
+    } catch {
+      setAuthError("Unable to verify administrator credentials.");
     }
   };
 
@@ -222,17 +241,6 @@ export default function AdminPortalPage() {
               className="w-full py-3 rounded-xl bg-brand-gradient text-white text-sm font-semibold shadow-glow"
             >
               Sign In to Admin Console
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAdminEmail("admin@gelwotech.co.ke");
-                setAdminPass("demo-admin");
-                setIsAdminAuthed(true);
-              }}
-              className="w-full py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:text-brand-violet"
-            >
-              Quick Demo Admin Access
             </button>
           </form>
         </div>
@@ -511,6 +519,7 @@ export default function AdminPortalPage() {
                         e.preventDefault();
                         if (!dnFile) return;
                         const sent = sendDeliveryNote({
+                          docType: dnDocType,
                           customerId: selectedCustomer.id,
                           customerName: selectedCustomer.fullName,
                           orderRef: dnOrderRef || undefined,
@@ -519,7 +528,7 @@ export default function AdminPortalPage() {
                           notes: dnNotes || undefined,
                         });
                         setDnSentNotice(
-                          `Delivery Note ${sent.noteRef} ("${dnFile.name}") sent to ${selectedCustomer.fullName}.`
+                          `${dnDocType} ${sent.noteRef} ("${dnFile.name}") sent to ${selectedCustomer.fullName}.`
                         );
                         setDnFile(null);
                         setDnOrderRef("");
@@ -529,18 +538,31 @@ export default function AdminPortalPage() {
                     >
                       <div className="flex items-center gap-2 text-xs font-bold text-brand-violet">
                         <Upload className="w-4 h-4" />
-                        Upload &amp; Send Delivery Note to {selectedCustomer.fullName}
+                        Upload &amp; Send Receipt / Invoice / Delivery Note to {selectedCustomer.fullName}
                       </div>
                       {dnSentNotice && (
                         <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
                           {dnSentNotice}
                         </div>
                       )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <select
+                          value={dnDocType}
+                          onChange={(e) =>
+                            setDnDocType(
+                              e.target.value as "DELIVERY_NOTE" | "INVOICE" | "RECEIPT"
+                            )
+                          }
+                          className="px-3 py-2 rounded-xl border border-slate-200 bg-brand-cloud text-xs font-semibold"
+                        >
+                          <option value="DELIVERY_NOTE">Delivery Note</option>
+                          <option value="INVOICE">Invoice</option>
+                          <option value="RECEIPT">Receipt</option>
+                        </select>
                         <input
                           value={dnOrderRef}
                           onChange={(e) => setDnOrderRef(e.target.value)}
-                          placeholder="Order Ref (optional, e.g. GLW-ORD-...)"
+                          placeholder="Order Ref (optional)"
                           className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
                         />
                         <input
@@ -905,35 +927,60 @@ export default function AdminPortalPage() {
                         value: rest.join(":").trim() || line,
                       };
                     });
-                  addCatalogProduct({
-                    sku: newProdSku,
-                    name: newProdName,
-                    categorySlug: newProdCat,
-                    categoryName: catObj?.name || "General Supplies",
-                    subcategory: catObj?.name || "Standard",
-                    brand: newProdBrand || "Verified Brand",
-                    model: newProdModel || "Standard",
-                    priceKES: newProdPrice ? Number(newProdPrice) : null,
-                    isIndicativePrice: true,
-                    directOrderEnabled: Boolean(newProdPrice),
-                    quoteEnabled: true,
-                    supplierStatus: "Supplier Available",
-                    fulfilmentEstimate: newProdFulfilment,
-                    warranty: newProdWarranty,
-                    shortDescription: newProdDesc.slice(0, 120),
-                    description: newProdDesc,
-                    specifications:
-                      specs.length > 0
-                        ? specs
-                        : [{ label: "SKU", value: newProdSku }],
-                    imageDataUrl: newProdImg || undefined,
-                    accent: "violet",
-                  });
+                  if (editingProdId) {
+                    editCatalogProduct(editingProdId, {
+                      sku: newProdSku,
+                      name: newProdName,
+                      categorySlug: newProdCat,
+                      categoryName: catObj?.name || "General Supplies",
+                      brand: newProdBrand || "Verified Brand",
+                      model: newProdModel || "Standard",
+                      priceKES: newProdPrice ? Number(newProdPrice) : null,
+                      directOrderEnabled: Boolean(newProdPrice),
+                      stockQuantity: Number(newProdStock) || 0,
+                      trackingNumber: newProdTracking || `TRK-${newProdSku}`,
+                      fulfilmentEstimate: newProdFulfilment,
+                      warranty: newProdWarranty,
+                      shortDescription: newProdDesc.slice(0, 120),
+                      description: newProdDesc,
+                      ...(newProdImg ? { imageDataUrl: newProdImg } : {}),
+                    });
+                    setEditingProdId(null);
+                  } else {
+                    addCatalogProduct({
+                      sku: newProdSku,
+                      name: newProdName,
+                      categorySlug: newProdCat,
+                      categoryName: catObj?.name || "General Supplies",
+                      subcategory: catObj?.name || "Standard",
+                      brand: newProdBrand || "Verified Brand",
+                      model: newProdModel || "Standard",
+                      priceKES: newProdPrice ? Number(newProdPrice) : null,
+                      isIndicativePrice: true,
+                      directOrderEnabled: Boolean(newProdPrice),
+                      quoteEnabled: true,
+                      supplierStatus: "Supplier Available",
+                      fulfilmentEstimate: newProdFulfilment,
+                      warranty: newProdWarranty,
+                      stockQuantity: Number(newProdStock) || 0,
+                      trackingNumber: newProdTracking || `TRK-${newProdSku}`,
+                      shortDescription: newProdDesc.slice(0, 120),
+                      description: newProdDesc,
+                      specifications:
+                        specs.length > 0
+                          ? specs
+                          : [{ label: "SKU", value: newProdSku }],
+                      imageDataUrl: newProdImg || undefined,
+                      accent: "violet",
+                    });
+                  }
                   setNewProdSku("");
                   setNewProdName("");
                   setNewProdBrand("");
                   setNewProdModel("");
                   setNewProdPrice("");
+                  setNewProdStock("10");
+                  setNewProdTracking("");
                   setNewProdDesc("");
                   setNewProdSpecs("");
                   setNewProdImg("");
@@ -987,6 +1034,19 @@ export default function AdminPortalPage() {
                     className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                   />
                   <input
+                    type="number"
+                    value={newProdStock}
+                    onChange={(e) => setNewProdStock(e.target.value)}
+                    placeholder="Available Qty (e.g. 10)"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                  />
+                  <input
+                    value={newProdTracking}
+                    onChange={(e) => setNewProdTracking(e.target.value)}
+                    placeholder="Tracking Number (e.g. TRK-GLW-001)"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                  />
+                  <input
                     value={newProdWarranty}
                     onChange={(e) => setNewProdWarranty(e.target.value)}
                     placeholder="Warranty"
@@ -996,7 +1056,7 @@ export default function AdminPortalPage() {
                     value={newProdFulfilment}
                     onChange={(e) => setNewProdFulfilment(e.target.value)}
                     placeholder="Fulfilment Estimate"
-                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:col-span-2"
                   />
                 </div>
                 <textarea
@@ -1032,7 +1092,7 @@ export default function AdminPortalPage() {
                     type="submit"
                     className="px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
                   >
-                    + Publish Product
+                    {editingProdId ? "Save Product Changes" : "+ Publish Product"}
                   </button>
                 </div>
               </form>
@@ -1041,27 +1101,59 @@ export default function AdminPortalPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-200 text-slate-500">
                     <tr>
-                      <th className="py-2 pr-4">SKU</th>
+                      <th className="py-2 pr-4">SKU / Tracking</th>
                       <th className="py-2 pr-4">Product</th>
-                      <th className="py-2 pr-4">Category</th>
-                      <th className="py-2 pr-4">Indicative Price</th>
-                      <th className="py-2">Action</th>
+                      <th className="py-2 pr-4">Qty</th>
+                      <th className="py-2 pr-4">Price</th>
+                      <th className="py-2">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {catalogProducts.map((p) => (
                       <tr key={p.id}>
-                        <td className="py-2.5 pr-4 font-mono">{p.sku}</td>
+                        <td className="py-2.5 pr-4 font-mono">
+                          <div>{p.sku}</div>
+                          <div className="text-[10px] text-slate-500">{p.trackingNumber}</div>
+                        </td>
                         <td className="py-2.5 pr-4 font-semibold text-brand-navy">
                           {p.name}
                         </td>
-                        <td className="py-2.5 pr-4">{p.categoryName}</td>
+                        <td className="py-2.5 pr-4">
+                          <span className="font-bold">{p.stockQuantity ?? 0}</span>
+                          <button
+                            type="button"
+                            onClick={() => restockCatalogProduct(p.id, 5)}
+                            className="ml-2 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold"
+                          >
+                            +5
+                          </button>
+                        </td>
                         <td className="py-2.5 pr-4">
                           {p.priceKES !== null
                             ? formatKES(p.priceKES)
                             : "Quote Only"}
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-2.5 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProdId(p.id);
+                              setNewProdSku(p.sku);
+                              setNewProdName(p.name);
+                              setNewProdCat(p.categorySlug);
+                              setNewProdBrand(p.brand);
+                              setNewProdModel(p.model);
+                              setNewProdPrice(p.priceKES !== null ? String(p.priceKES) : "");
+                              setNewProdStock(String(p.stockQuantity ?? 0));
+                              setNewProdTracking(p.trackingNumber || "");
+                              setNewProdWarranty(p.warranty);
+                              setNewProdFulfilment(p.fulfilmentEstimate);
+                              setNewProdDesc(p.description);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-brand-cloud border border-slate-200 text-brand-navy text-[11px] font-semibold"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => deleteCatalogProduct(p.id)}
@@ -1153,26 +1245,47 @@ export default function AdminPortalPage() {
                   const catObj = serviceCategories.find(
                     (c) => c.slug === newSrvCatSlug
                   );
-                  addCatalogService({
-                    slug: `${slug}-${Date.now().toString().slice(-3)}`,
-                    number: String(catalogServices.length + 1).padStart(2, "0"),
-                    title: newSrvTitle,
-                    categorySlug: newSrvCatSlug,
-                    categoryName: catObj?.name,
-                    shortSummary: newSrvOverview.slice(0, 120),
-                    overview: newSrvOverview,
-                    subServices: newSrvSubServices
-                      .split("\n")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                    deliverables: newSrvDeliverables
-                      .split("\n")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                    engagementModel: newSrvEngagement,
-                    imageDataUrl: newSrvImg || undefined,
-                    accent: "azure",
-                  });
+                  if (editingSrvSlug) {
+                    editCatalogService(editingSrvSlug, {
+                      title: newSrvTitle,
+                      categorySlug: newSrvCatSlug,
+                      categoryName: catObj?.name,
+                      shortSummary: newSrvOverview.slice(0, 120),
+                      overview: newSrvOverview,
+                      subServices: newSrvSubServices
+                        .split("\n")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      deliverables: newSrvDeliverables
+                        .split("\n")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      engagementModel: newSrvEngagement,
+                      ...(newSrvImg ? { imageDataUrl: newSrvImg } : {}),
+                    });
+                    setEditingSrvSlug(null);
+                  } else {
+                    addCatalogService({
+                      slug: `${slug}-${Date.now().toString().slice(-3)}`,
+                      number: String(catalogServices.length + 1).padStart(2, "0"),
+                      title: newSrvTitle,
+                      categorySlug: newSrvCatSlug,
+                      categoryName: catObj?.name,
+                      shortSummary: newSrvOverview.slice(0, 120),
+                      overview: newSrvOverview,
+                      subServices: newSrvSubServices
+                        .split("\n")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      deliverables: newSrvDeliverables
+                        .split("\n")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      engagementModel: newSrvEngagement,
+                      imageDataUrl: newSrvImg || undefined,
+                      accent: "azure",
+                    });
+                  }
                   setNewSrvTitle("");
                   setNewSrvOverview("");
                   setNewSrvSubServices("");
@@ -1252,7 +1365,7 @@ export default function AdminPortalPage() {
                     type="submit"
                     className="px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
                   >
-                    + Publish Service
+                    {editingSrvSlug ? "Save Service Changes" : "+ Publish Service"}
                   </button>
                 </div>
               </form>
@@ -1271,14 +1384,31 @@ export default function AdminPortalPage() {
                         ({srv.engagementModel})
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteCatalogService(srv.slug)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-brand-red text-[11px] font-semibold"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      Delete
-                    </button>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSrvSlug(srv.slug);
+                          setNewSrvTitle(srv.title);
+                          setNewSrvCatSlug(srv.categorySlug || serviceCategories[0]?.slug || "");
+                          setNewSrvEngagement(srv.engagementModel);
+                          setNewSrvOverview(srv.overview);
+                          setNewSrvSubServices(srv.subServices.join("\n"));
+                          setNewSrvDeliverables(srv.deliverables.join("\n"));
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-brand-navy text-[11px] font-semibold"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteCatalogService(srv.slug)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-brand-red text-[11px] font-semibold"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1529,17 +1659,35 @@ export default function AdminPortalPage() {
 
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
               <h2 className="font-display font-bold text-base text-brand-navy">
-                Service Requests ({serviceRequests.length})
+                Service Orders &amp; Requests ({serviceRequests.length})
               </h2>
               {serviceRequests.map((s) => (
                 <div
                   key={s.requestRef}
-                  className="p-3 rounded-xl bg-brand-cloud text-xs"
+                  className="p-3 rounded-xl bg-brand-cloud border border-slate-200 text-xs space-y-2"
                 >
-                  <strong className="font-mono text-brand-azure">
-                    {s.requestRef}
-                  </strong>{" "}
-                  — {s.serviceTitle} ({s.customerOrOrg})
+                  <div>
+                    <strong className="font-mono text-brand-azure">
+                      {s.requestRef}
+                    </strong>{" "}
+                    — {s.serviceTitle} ({s.customerOrOrg})
+                  </div>
+                  <select
+                    value={s.status}
+                    onChange={(e) =>
+                      updateServiceRequestStatus(
+                        s.requestRef,
+                        e.target.value as typeof s.status
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                  >
+                    <option value="Pending Technical Assessment">Pending Technical Assessment</option>
+                    <option value="Quoted">Quoted</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
                 </div>
               ))}
             </div>

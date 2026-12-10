@@ -401,9 +401,14 @@ function StoreContent() {
                           {product.shortDescription}
                         </p>
 
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                          <Clock className="w-3.5 h-3.5 text-brand-azure shrink-0" />
-                          <span>Est. Fulfilment: {product.fulfilmentEstimate}</span>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-brand-azure shrink-0" />
+                            Est. Fulfilment: {product.fulfilmentEstimate}
+                          </span>
+                          <span className="font-semibold text-brand-navy">
+                            Qty: {product.stockQuantity ?? 0}
+                          </span>
                         </div>
                       </div>
                     </div>

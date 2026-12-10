@@ -49,7 +49,7 @@ export interface SubmittedOrder {
   street: string;
   deliveryInstructions?: string;
   fulfilmentMethod: "delivery" | "collection";
-  paymentPreference: "M-Pesa (STK Push)" | "Card (Visa / Mastercard)" | "Bank Transfer";
+  paymentPreference: "Cash on Delivery" | "Bank Transfer (KCB – Acc 1335480404)";
   items: CartItem[];
   subtotalKES: number;
   deliveryFeeKES: number;
@@ -76,6 +76,13 @@ export interface SubmittedQuote {
   status: "Pending Supplier Review" | "Quoted - Awaiting Customer" | "Accepted";
 }
 
+export type ServiceRequestStatus =
+  | "Pending Technical Assessment"
+  | "Quoted"
+  | "In Progress"
+  | "Completed"
+  | "Cancelled";
+
 export interface SubmittedServiceRequest {
   requestRef: string;
   createdAt: string;
@@ -89,7 +96,7 @@ export interface SubmittedServiceRequest {
   siteLocation: string;
   preferredDate: string;
   scopeDescription: string;
-  status: "Pending Technical Assessment";
+  status: ServiceRequestStatus;
 }
 
 export interface SubmittedEnquiry {
@@ -145,6 +152,7 @@ export interface SupportTicket {
 export interface DeliveryNoteRecord {
   id: string;
   noteRef: string;
+  docType: "INVOICE" | "RECEIPT" | "DELIVERY_NOTE";
   customerId: string;
   customerName: string;
   orderRef?: string;
@@ -238,6 +246,10 @@ interface StoreContextValue {
   submitServiceRequest: (
     reqData: Omit<SubmittedServiceRequest, "requestRef" | "createdAt" | "status">
   ) => SubmittedServiceRequest;
+  updateServiceRequestStatus: (
+    requestRef: string,
+    status: ServiceRequestStatus
+  ) => void;
   submitEnquiry: (
     enqData: Omit<SubmittedEnquiry, "enquiryRef" | "createdAt" | "status">
   ) => SubmittedEnquiry;
@@ -267,12 +279,15 @@ interface StoreContextValue {
     po: Omit<PurchaseOrderRecord, "poRef" | "createdAt" | "status">
   ) => PurchaseOrderRecord;
   addCatalogProduct: (product: Omit<StoreProduct, "id">) => void;
+  editCatalogProduct: (productId: string, updates: Partial<StoreProduct>) => void;
+  restockCatalogProduct: (productId: string, addQty: number) => void;
   deleteCatalogProduct: (productId: string) => void;
   updateCatalogProductPrice: (productId: string, priceKES: number | null) => void;
   addCatalogCategory: (name: string, description: string) => void;
   deleteCatalogCategory: (categoryId: string) => void;
   toggleCatalogCategoryActive: (categoryId: string) => void;
   addCatalogService: (service: ServiceDivision) => void;
+  editCatalogService: (slug: string, updates: Partial<ServiceDivision>) => void;
   deleteCatalogService: (slug: string) => void;
   addServiceCategory: (name: string, description: string) => void;
   deleteServiceCategory: (id: string) => void;
@@ -450,6 +465,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     hydrated,
   ]);
 
+  const syncToSupabase = (
+    action: "upsert" | "delete",
+    table: string,
+    payload: Record<string, unknown>
+  ) => {
+    fetch("/api/store/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, table, ...payload }),
+    }).catch(() => {});
+  };
+
   const addAudit = (staff: string, action: string, target: string) => {
     setAuditLogs((prev) => [
       {
@@ -520,6 +547,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
     };
     setOrders((prev) => [newOrder, ...prev]);
+    // Automatically subtract purchased quantity from available stock
+    setCatalogProducts((prev) =>
+      prev.map((p) => {
+        const ordered = newOrder.items.find((i) => i.productId === p.id);
+        if (!ordered) return p;
+        return {
+          ...p,
+          stockQuantity: Math.max(0, (p.stockQuantity ?? 0) - ordered.quantity),
+        };
+      })
+    );
+    syncToSupabase("upsert", "orders", {
+      record: {
+        order_ref: newOrder.orderRef,
+        customer_id: newOrder.customerId || null,
+        customer_type: newOrder.customerType,
+        full_name: newOrder.fullName,
+        phone: newOrder.phone,
+        email: newOrder.email,
+        organisation: newOrder.organisation || null,
+        county: newOrder.county,
+        town: newOrder.town,
+        estate: newOrder.estate,
+        street: newOrder.street,
+        fulfilment_method: newOrder.fulfilmentMethod,
+        payment_preference: newOrder.paymentPreference,
+        items: newOrder.items,
+        subtotal_kes: newOrder.subtotalKES,
+        delivery_fee_kes: newOrder.deliveryFeeKES,
+        total_kes: newOrder.totalKES,
+        status: newOrder.status,
+        tracking: newOrder.tracking || null,
+      },
+    });
     setCart([]);
     return newOrder;
   };
@@ -606,7 +667,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: "Pending Technical Assessment",
     };
     setServiceRequests((prev) => [newReq, ...prev]);
+    syncToSupabase("upsert", "service_requests", {
+      record: {
+        request_ref: newReq.requestRef,
+        customer_id: newReq.customerId || null,
+        service_slug: newReq.serviceSlug,
+        service_title: newReq.serviceTitle,
+        customer_or_org: newReq.customerOrOrg,
+        contact_person: newReq.contactPerson,
+        phone: newReq.phone,
+        email: newReq.email,
+        site_location: newReq.siteLocation,
+        preferred_date: newReq.preferredDate,
+        scope_description: newReq.scopeDescription,
+        status: newReq.status,
+      },
+    });
     return newReq;
+  };
+
+  const updateServiceRequestStatus = (
+    requestRef: string,
+    status: ServiceRequestStatus
+  ) => {
+    setServiceRequests((prev) =>
+      prev.map((s) => (s.requestRef === requestRef ? { ...s, status } : s))
+    );
+    addAudit("Admin", `Updated service request status to "${status}"`, requestRef);
   };
 
   const submitEnquiry = (
@@ -758,8 +845,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Admin", `Added product "${product.name}"`, product.sku);
   };
 
+  const editCatalogProduct = (
+    productId: string,
+    updates: Partial<StoreProduct>
+  ) => {
+    setCatalogProducts((prev) =>
+      prev.map((p) => (p.id === productId ? { ...p, ...updates } : p))
+    );
+    addAudit("Admin", "Edited product details", productId);
+  };
+
+  const restockCatalogProduct = (productId: string, addQty: number) => {
+    setCatalogProducts((prev) =>
+      prev.map((p) =>
+        p.id === productId
+          ? { ...p, stockQuantity: Math.max(0, (p.stockQuantity ?? 0) + addQty) }
+          : p
+      )
+    );
+    addAudit("Admin", `Adjusted stock by ${addQty >= 0 ? `+${addQty}` : addQty}`, productId);
+  };
+
   const deleteCatalogProduct = (productId: string) => {
     setCatalogProducts((prev) => prev.filter((p) => p.id !== productId));
+    syncToSupabase("delete", "products", { matchColumn: "id", matchValue: productId });
     addAudit("Admin", "Deleted product", productId);
   };
 
@@ -811,8 +920,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Admin", `Added service "${service.title}"`, service.slug);
   };
 
+  const editCatalogService = (
+    slug: string,
+    updates: Partial<ServiceDivision>
+  ) => {
+    setCatalogServices((prev) =>
+      prev.map((s) => (s.slug === slug ? { ...s, ...updates } : s))
+    );
+    addAudit("Admin", "Edited service details", slug);
+  };
+
   const deleteCatalogService = (slug: string) => {
     setCatalogServices((prev) => prev.filter((s) => s.slug !== slug));
+    syncToSupabase("delete", "services", { matchColumn: "slug", matchValue: slug });
     addAudit("Admin", "Deleted service", slug);
   };
 
@@ -872,6 +992,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         respondToQuote,
         acceptQuote,
         submitServiceRequest,
+        updateServiceRequestStatus,
         submitEnquiry,
         loginCustomer,
         logoutCustomer,
@@ -886,12 +1007,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addSupplier,
         createPurchaseOrder,
         addCatalogProduct,
+        editCatalogProduct,
+        restockCatalogProduct,
         deleteCatalogProduct,
         updateCatalogProductPrice,
         addCatalogCategory,
         deleteCatalogCategory,
         toggleCatalogCategoryActive,
         addCatalogService,
+        editCatalogService,
         deleteCatalogService,
         addServiceCategory,
         deleteServiceCategory,

@@ -17,8 +17,8 @@ export default function CheckoutPage() {
     "delivery" | "collection"
   >("delivery");
   const [paymentPreference, setPaymentPreference] = useState<
-    "M-Pesa (STK Push)" | "Card (Visa / Mastercard)" | "Bank Transfer"
-  >("M-Pesa (STK Push)");
+    "Cash on Delivery" | "Bank Transfer (KCB – Acc 1335480404)"
+  >("Cash on Delivery");
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -357,14 +357,11 @@ export default function CheckoutPage() {
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-brand-cloud"
                 >
-                  <option value="M-Pesa (STK Push)">
-                    M-Pesa (STK Push via Safaricom Daraja)
+                  <option value="Cash on Delivery">
+                    Cash on Delivery (Pay upon delivery/collection)
                   </option>
-                  <option value="Card (Visa / Mastercard)">
-                    Card Payment (Visa / Mastercard)
-                  </option>
-                  <option value="Bank Transfer">
-                    Bank Transfer (Manual Verification)
+                  <option value="Bank Transfer (KCB – Acc 1335480404)">
+                    Bank Transfer — Kenya Commercial Bank (KCB) Account: 1335480404
                   </option>
                 </select>
               </div>

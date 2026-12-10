@@ -173,9 +173,14 @@ export default function ProductDetailPage() {
                       : "Request Formal KSh Quote"}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs font-medium text-brand-navy">
-                  <Clock className="w-4 h-4 text-brand-azure" />
-                  <span>{product.fulfilmentEstimate}</span>
+                <div className="flex flex-col items-end gap-1 text-xs font-medium text-brand-navy">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-brand-azure" />
+                    {product.fulfilmentEstimate}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-semibold">
+                    Available Quantity: {product.stockQuantity ?? 0} units
+                  </span>
                 </div>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">

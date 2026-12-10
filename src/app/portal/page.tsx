@@ -624,33 +624,9 @@ export default function CustomerPortalPage() {
                               </button>
                             )}
                             {ord.status === "Pending payment" && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  setMpesaNotice("Initiating M-Pesa STK Push...");
-                                  try {
-                                    const res = await fetch("/api/mpesa/stkpush", {
-                                      method: "POST",
-                                      headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({
-                                        orderRef: ord.orderRef,
-                                        phone: ord.phone,
-                                        amountKES: ord.totalKES,
-                                      }),
-                                    });
-                                    const data = await res.json();
-                                    setMpesaNotice(
-                                      data.message ||
-                                        `M-Pesa STK Push (${data.status}) for ${ord.orderRef}`
-                                    );
-                                  } catch {
-                                    setMpesaNotice("Could not reach M-Pesa endpoint.");
-                                  }
-                                }}
-                                className="px-4 py-1.5 rounded-xl bg-brand-gradient text-white text-xs font-semibold shadow-sm"
-                              >
-                                Pay Now via M-Pesa (KSh)
-                              </button>
+                              <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                                Payment: {ord.paymentPreference}
+                              </span>
                             )}
                           </div>
                         </div>
@@ -850,16 +826,16 @@ export default function CustomerPortalPage() {
                   )}
                 </div>
 
-                {/* Delivery Notes Sent by Admin */}
+                {/* Documents Sent by Admin (Receipts, Invoices & Delivery Notes) */}
                 <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
                   <h2 className="font-display font-bold text-lg text-brand-navy">
-                    Delivery Notes From GELWO Admin
+                    Receipts, Invoices &amp; Delivery Notes From Admin
                   </h2>
                   {deliveryNotes.filter((n) => n.customerId === customer.id).length === 0 ? (
                     <p className="text-sm text-slate-600">
-                      No delivery notes uploaded for your account yet. When
-                      Admin dispatches your order and uploads a delivery note,
-                      it will appear here for download.
+                      No documents uploaded for your account yet. When Admin
+                      sends an Invoice, Receipt or Delivery Note to your
+                      account, it will appear here for download.
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -871,10 +847,15 @@ export default function CustomerPortalPage() {
                             className="p-4 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                           >
                             <div>
-                              <div className="font-mono font-bold text-sm text-brand-violet">
-                                {dn.noteRef} {dn.orderRef ? `• Order ${dn.orderRef}` : ""}
+                              <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-md bg-brand-violet/10 text-brand-violet text-[10px] font-bold">
+                                  {dn.docType || "DELIVERY_NOTE"}
+                                </span>
+                                <span className="font-mono font-bold text-sm text-brand-navy">
+                                  {dn.noteRef} {dn.orderRef ? `• Order ${dn.orderRef}` : ""}
+                                </span>
                               </div>
-                              <div className="text-xs text-slate-600">
+                              <div className="text-xs text-slate-600 mt-1">
                                 File: {dn.fileName}{dn.notes ? ` • ${dn.notes}` : ""}
                               </div>
                             </div>
@@ -884,7 +865,7 @@ export default function CustomerPortalPage() {
                               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              Download Delivery Note
+                              Download Document
                             </a>
                           </div>
                         ))}

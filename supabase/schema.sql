@@ -35,6 +35,8 @@ create table if not exists products (
   supplier_status text default 'Supplier Available',
   fulfilment_estimate text,
   warranty text,
+  stock_quantity int default 0,
+  tracking_number text,
   description text,
   specifications jsonb default '[]'::jsonb,
   image_data_url text,
@@ -121,6 +123,7 @@ create table if not exists service_requests (
 create table if not exists delivery_notes (
   id text primary key,
   note_ref text unique not null,
+  doc_type text not null default 'DELIVERY_NOTE',
   customer_id text references customers(id) on delete cascade,
   customer_name text not null,
   order_ref text,
