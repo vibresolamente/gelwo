@@ -1,0 +1,1261 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  UserCheck,
+  Package,
+  FileText,
+  Wrench,
+  Receipt,
+  RotateCcw,
+  Bell,
+  User,
+  LogOut,
+  Search,
+  CheckCircle2,
+  MapPin,
+  Plus,
+  Trash2,
+  KeyRound,
+  LayoutDashboard,
+  Download,
+  Send,
+  Navigation,
+} from "lucide-react";
+import { useStore } from "@/context/StoreContext";
+import { formatKES } from "@/data/company";
+import { downloadOrderReceiptOrInvoice } from "@/utils/receiptGenerator";
+
+type AuthMode = "login" | "register" | "recover";
+type PortalTab =
+  | "overview"
+  | "orders"
+  | "quotes"
+  | "services"
+  | "payments"
+  | "returns"
+  | "support"
+  | "profile";
+
+export default function CustomerPortalPage() {
+  const {
+    customer,
+    orders,
+    quotes,
+    serviceRequests,
+    enquiries,
+    savedAddresses,
+    returnRequests,
+    supportTickets,
+    deliveryNotes,
+    customerMessages,
+    loginCustomer,
+    logoutCustomer,
+    updateCustomerProfile,
+    addSavedAddress,
+    removeSavedAddress,
+    submitReturnRequest,
+    submitSupportTicket,
+    sendCustomerMessage,
+    updateOrderStatus,
+    acceptQuote,
+  } = useStore();
+  const [mpesaNotice, setMpesaNotice] = useState<string | null>(null);
+  const [chatInput, setChatInput] = useState("");
+
+  // Auth states
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
+  const [accountType, setAccountType] = useState<"Personal" | "Company">(
+    "Personal"
+  );
+  const [fullName, setFullName] = useState("");
+  const [organisation, setOrganisation] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [recoverNotice, setRecoverNotice] = useState<string | null>(null);
+
+  // Guest order lookup
+  const [lookupRef, setLookupRef] = useState("");
+  const [lookupResult, setLookupResult] = useState<string | null>(null);
+
+  // Dashboard active tab
+  const [activeTab, setActiveTab] = useState<PortalTab>("overview");
+
+  // Profile & address forms
+  const [addrLabel, setAddrLabel] = useState("");
+  const [addrCounty, setAddrCounty] = useState("Kakamega");
+  const [addrTown, setAddrTown] = useState("");
+  const [addrEstate, setAddrEstate] = useState("");
+  const [addrStreet, setAddrStreet] = useState("");
+  const [profileSaved, setProfileSaved] = useState(false);
+
+  // Return form
+  const [retOrderRef, setRetOrderRef] = useState("");
+  const [retProduct, setRetProduct] = useState("");
+  const [retReason, setRetReason] = useState("Defective / Damaged Item");
+  const [retDesc, setRetDesc] = useState("");
+  const [retNotice, setRetNotice] = useState<string | null>(null);
+
+  // Support ticket form
+  const [supSubject, setSupSubject] = useState("");
+  const [supMessage, setSupMessage] = useState("");
+  const [supNotice, setSupNotice] = useState<string | null>(null);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    loginCustomer({
+      id: `cust-${Date.now()}`,
+      accountType: "Personal",
+      fullName: email.split("@")[0] || "GELWO Customer",
+      email,
+      phone: phone || "079-782-9911",
+    });
+  };
+
+  const handleRegister = (e: React.FormEvent) => {
+    e.preventDefault();
+    loginCustomer({
+      id: `cust-${Date.now()}`,
+      accountType,
+      fullName,
+      organisation: accountType === "Company" ? organisation : undefined,
+      email,
+      phone,
+    });
+  };
+
+  const handleDemoLogin = () => {
+    loginCustomer({
+      id: "cust-demo-01",
+      accountType: "Company",
+      fullName: "Demo Client",
+      organisation: "Western Tech & Supplies Ltd",
+      email: "client@gelwotech.example",
+      phone: "0112 556 940",
+    });
+  };
+
+  const handleGuestLookup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const ref = lookupRef.trim().toUpperCase();
+    const foundOrder = orders.find((o) => o.orderRef.toUpperCase() === ref);
+    if (foundOrder) {
+      setLookupResult(
+        `Order ${foundOrder.orderRef}: Status is "${foundOrder.status}" • Total: ${formatKES(
+          foundOrder.totalKES
+        )}`
+      );
+      return;
+    }
+    const foundQuote = quotes.find((q) => q.quoteRef.toUpperCase() === ref);
+    if (foundQuote) {
+      setLookupResult(
+        `Quotation ${foundQuote.quoteRef}: Status is "${foundQuote.status}" • ${foundQuote.productsRequested}`
+      );
+      return;
+    }
+    setLookupResult(
+      `No local order or quotation found for "${ref}". Check your reference or sign in.`
+    );
+  };
+
+  if (!customer) {
+    return (
+      <div className="bg-brand-cloud min-h-screen py-14">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="text-center max-w-2xl mx-auto space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-violet/10 text-brand-violet text-xs font-bold uppercase tracking-wider">
+              <UserCheck className="w-3.5 h-3.5" />
+              06. Customer Portal
+            </span>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold text-brand-navy">
+              Sign In or Create Your GELWO Account
+            </h1>
+            <p className="text-sm text-slate-600">
+              Manage orders, track supplier confirmations, view KSh invoices
+              &amp; quotations, and access support in one place.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Auth Card */}
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 shadow-soft p-6 sm:p-8 space-y-6">
+              <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-4">
+                {(
+                  [
+                    { id: "login", label: "Sign In" },
+                    { id: "register", label: "Create Account" },
+                    { id: "recover", label: "Recover Password" },
+                  ] as { id: AuthMode; label: string }[]
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setAuthMode(tab.id);
+                      setRecoverNotice(null);
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                      authMode === tab.id
+                        ? "bg-brand-gradient text-white shadow-sm"
+                        : "bg-brand-cloud text-slate-700 hover:text-brand-violet"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {authMode === "login" && (
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Email Address *
+                    </label>
+                    <input
+                      required
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@organization.co.ke"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Password *
+                    </label>
+                    <input
+                      required
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="submit"
+                      className="px-6 py-3 rounded-xl bg-brand-gradient text-white text-sm font-semibold shadow-glow"
+                    >
+                      Sign In to Portal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDemoLogin}
+                      className="px-5 py-3 rounded-xl border border-slate-300 text-brand-navy text-xs font-semibold hover:border-brand-violet hover:text-brand-violet"
+                    >
+                      Quick Demo Sign-In
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {authMode === "register" && (
+                <form onSubmit={handleRegister} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    {(["Personal", "Company"] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setAccountType(type)}
+                        className={`p-3 rounded-xl border text-xs font-semibold ${
+                          accountType === type
+                            ? "border-brand-violet bg-brand-violet/5 text-brand-violet"
+                            : "border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {type} Account
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Full Name *
+                      </label>
+                      <input
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    {accountType === "Company" && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Company / Organisation *
+                        </label>
+                        <input
+                          required
+                          value={organisation}
+                          onChange={(e) => setOrganisation(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Phone Number *
+                      </label>
+                      <input
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Email Address *
+                      </label>
+                      <input
+                        required
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Create Password *
+                    </label>
+                    <input
+                      required
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="px-6 py-3 rounded-xl bg-brand-gradient text-white text-sm font-semibold shadow-glow"
+                  >
+                    Create Customer Account
+                  </button>
+                </form>
+              )}
+
+              {authMode === "recover" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setRecoverNotice(
+                      `If an account exists for ${email}, password recovery instructions have been prepared.`
+                    );
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <KeyRound className="w-4 h-4 text-brand-violet" />
+                    <span>
+                      Enter your registered email to receive password reset
+                      instructions.
+                    </span>
+                  </div>
+                  <input
+                    required
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Registered email address"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="px-6 py-3 rounded-xl bg-brand-navy text-white text-sm font-semibold"
+                  >
+                    Send Recovery Link
+                  </button>
+                  {recoverNotice && (
+                    <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                      {recoverNotice}
+                    </p>
+                  )}
+                </form>
+              )}
+            </div>
+
+            {/* Guest Order & Quote Lookup */}
+            <div className="lg:col-span-5 bg-brand-navy text-white rounded-3xl p-6 sm:p-8 space-y-5 shadow-soft">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-emerald">
+                <Search className="w-4 h-4" />
+                Guest Order &amp; Quote Lookup
+              </div>
+              <h2 className="font-display text-xl font-bold">
+                Checked Out as a Guest?
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Enter your Order Reference (e.g.{" "}
+                <span className="font-mono text-emerald-300">GLW-ORD-...</span>)
+                or Quotation Reference (
+                <span className="font-mono text-emerald-300">GLW-QT-...</span>)
+                to view its live status.
+              </p>
+
+              <form onSubmit={handleGuestLookup} className="space-y-3">
+                <input
+                  required
+                  value={lookupRef}
+                  onChange={(e) => setLookupRef(e.target.value)}
+                  placeholder="Enter GLW-ORD-XXXXXX or GLW-QT-XXXXXX"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/20 text-sm text-white placeholder:text-slate-400"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-brand-emerald text-brand-navy font-bold text-xs hover:opacity-95"
+                >
+                  Check Status
+                </button>
+              </form>
+
+              {lookupResult && (
+                <div className="p-3.5 rounded-xl bg-white/10 border border-white/15 text-xs text-slate-200">
+                  {lookupResult}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const tabs: { id: PortalTab; label: string; icon: React.ElementType }[] = [
+    { id: "overview", label: "Dashboard", icon: LayoutDashboard },
+    { id: "orders", label: `Orders (${orders.length})`, icon: Package },
+    { id: "quotes", label: `Quotations (${quotes.length})`, icon: FileText },
+    {
+      id: "services",
+      label: `Service Requests (${serviceRequests.length})`,
+      icon: Wrench,
+    },
+    { id: "payments", label: "Invoices & Payments", icon: Receipt },
+    {
+      id: "returns",
+      label: `Returns (${returnRequests.length})`,
+      icon: RotateCcw,
+    },
+    { id: "support", label: "Support & Alerts", icon: Bell },
+    { id: "profile", label: "Profile & Addresses", icon: User },
+  ];
+
+  return (
+    <div className="bg-brand-cloud min-h-screen py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        {/* Top Portal Header */}
+        <div className="bg-brand-navy text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-brand-emerald">
+              {customer.accountType} Customer Portal
+            </span>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1">
+              Welcome, {customer.fullName}
+            </h1>
+            <p className="text-xs text-slate-300 mt-1">
+              {customer.organisation ? `${customer.organisation} • ` : ""}
+              {customer.email} • {customer.phone}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={logoutCustomer}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold self-start"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Sidebar Navigation */}
+          <aside className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/80 p-3 shadow-soft space-y-1">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-brand-gradient text-white shadow-sm"
+                      : "text-slate-700 hover:bg-brand-cloud hover:text-brand-violet"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Main Workspace */}
+          <div className="lg:col-span-9 space-y-6">
+            {activeTab === "overview" && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  {[
+                    { label: "Total Orders", value: orders.length },
+                    { label: "Quotations", value: quotes.length },
+                    { label: "Service Requests", value: serviceRequests.length },
+                    { label: "Enquiries & Tickets", value: enquiries.length + supportTickets.length },
+                  ].map((kpi) => (
+                    <div
+                      key={kpi.label}
+                      className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-soft"
+                    >
+                      <div className="text-xs text-slate-500 font-medium">
+                        {kpi.label}
+                      </div>
+                      <div className="font-display text-3xl font-bold text-brand-navy mt-1">
+                        {kpi.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                  <h2 className="font-display font-bold text-lg text-brand-navy">
+                    Quick Actions
+                  </h2>
+                  <div className="flex flex-wrap gap-3">
+                    <Link
+                      href="/products"
+                      className="px-4 py-2.5 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                    >
+                      Browse Products / Store
+                    </Link>
+                    <Link
+                      href="/products/quote"
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 text-brand-navy text-xs font-semibold hover:border-brand-violet"
+                    >
+                      Request Product Quotation
+                    </Link>
+                    <Link
+                      href="/services"
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 text-brand-navy text-xs font-semibold hover:border-brand-azure"
+                    >
+                      Request Professional Service
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "orders" && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <h2 className="font-display font-bold text-lg text-brand-navy">
+                  My Orders &amp; Tracking
+                </h2>
+                {orders.length === 0 ? (
+                  <p className="text-sm text-slate-600">
+                    No orders placed yet. Visit the{" "}
+                    <Link
+                      href="/products"
+                      className="text-brand-violet font-semibold hover:underline"
+                    >
+                      Products / Store
+                    </Link>{" "}
+                    to place your first order.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    {orders.map((ord) => (
+                      <div
+                        key={ord.orderRef}
+                        className="p-4 rounded-xl bg-brand-cloud border border-slate-200 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-sm text-brand-violet">
+                            {ord.orderRef}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            {ord.status}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          {ord.items.length} item(s) • {ord.fulfilmentMethod} •{" "}
+                          {ord.paymentPreference}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <div className="text-sm font-bold text-brand-navy">
+                            Total: {formatKES(ord.totalKES)}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => downloadOrderReceiptOrInvoice(ord, "INVOICE")}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-violet"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Invoice
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadOrderReceiptOrInvoice(ord, "RECEIPT")}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-emerald"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Receipt
+                            </button>
+                            {ord.status === "Awaiting customer approval" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateOrderStatus(
+                                    ord.orderRef,
+                                    "Pending payment",
+                                    "Customer"
+                                  )
+                                }
+                                className="px-3.5 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold hover:opacity-95"
+                              >
+                                Approve Revised Price
+                              </button>
+                            )}
+                            {ord.status === "Pending payment" && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  setMpesaNotice("Initiating M-Pesa STK Push...");
+                                  try {
+                                    const res = await fetch("/api/mpesa/stkpush", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        orderRef: ord.orderRef,
+                                        phone: ord.phone,
+                                        amountKES: ord.totalKES,
+                                      }),
+                                    });
+                                    const data = await res.json();
+                                    setMpesaNotice(
+                                      data.message ||
+                                        `M-Pesa STK Push (${data.status}) for ${ord.orderRef}`
+                                    );
+                                  } catch {
+                                    setMpesaNotice("Could not reach M-Pesa endpoint.");
+                                  }
+                                }}
+                                className="px-4 py-1.5 rounded-xl bg-brand-gradient text-white text-xs font-semibold shadow-sm"
+                              >
+                                Pay Now via M-Pesa (KSh)
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Live Map Order Tracking (Updated by Admin) */}
+                        {ord.tracking && (
+                          <div className="mt-3 pt-3 border-t border-slate-200 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-bold text-brand-navy">
+                                <Navigation className="w-3.5 h-3.5 text-brand-emerald" />
+                                Live Order Tracking: {ord.tracking.label}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {ord.tracking.lat.toFixed(6)}, {ord.tracking.lng.toFixed(6)}
+                              </span>
+                            </div>
+                            {ord.tracking.note && (
+                              <p className="text-xs text-slate-600">
+                                Update Note: {ord.tracking.note}
+                              </p>
+                            )}
+                            <iframe
+                              title={`Live Tracking ${ord.orderRef}`}
+                              src={`https://maps.google.com/maps?q=${ord.tracking.lat},${ord.tracking.lng}&t=k&z=16&ie=UTF8&iwloc=&output=embed`}
+                              className="w-full h-44 rounded-xl border border-slate-200"
+                              loading="lazy"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {mpesaNotice && (
+                      <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900">
+                        {mpesaNotice}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "quotes" && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <h2 className="font-display font-bold text-lg text-brand-navy">
+                  My Quotations
+                </h2>
+                {quotes.length === 0 ? (
+                  <p className="text-sm text-slate-600">
+                    No quotation requests yet.{" "}
+                    <Link
+                      href="/products/quote"
+                      className="text-brand-violet font-semibold hover:underline"
+                    >
+                      Request a Quotation
+                    </Link>
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {quotes.map((q) => (
+                      <div
+                        key={q.quoteRef}
+                        className="p-4 rounded-xl bg-brand-cloud border border-slate-200 space-y-1"
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="font-mono font-bold text-sm text-brand-violet">
+                            {q.quoteRef}
+                          </span>
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-50 text-brand-violet border border-violet-200">
+                            {q.status}
+                          </span>
+                        </div>
+                        <div className="text-sm font-semibold text-brand-navy">
+                          {q.productsRequested} ({q.quantities})
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Delivery: {q.deliveryLocation} • Expected:{" "}
+                          {q.expectedDate}
+                        </div>
+                        {q.quotedAmountKES !== undefined && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                            <span className="text-sm font-bold text-brand-navy">
+                              Quoted Amount: {formatKES(q.quotedAmountKES)}
+                            </span>
+                            {q.status === "Quoted - Awaiting Customer" && (
+                              <button
+                                type="button"
+                                onClick={() => acceptQuote(q.quoteRef)}
+                                className="px-3.5 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                              >
+                                Accept Quotation
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "services" && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <h2 className="font-display font-bold text-lg text-brand-navy">
+                  My Service Requests
+                </h2>
+                {serviceRequests.length === 0 ? (
+                  <p className="text-sm text-slate-600">
+                    No service requests submitted yet.{" "}
+                    <Link
+                      href="/services"
+                      className="text-brand-azure font-semibold hover:underline"
+                    >
+                      Explore Services
+                    </Link>
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {serviceRequests.map((srv) => (
+                      <div
+                        key={srv.requestRef}
+                        className="p-4 rounded-xl bg-brand-cloud border border-slate-200 space-y-1"
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="font-mono font-bold text-sm text-brand-azure">
+                            {srv.requestRef}
+                          </span>
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                            {srv.status}
+                          </span>
+                        </div>
+                        <div className="text-sm font-semibold text-brand-navy">
+                          {srv.serviceTitle}
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Site: {srv.siteLocation} • Preferred Date:{" "}
+                          {srv.preferredDate}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "payments" && (
+              <div className="space-y-6">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                  <h2 className="font-display font-bold text-lg text-brand-navy">
+                    Auto-Generated Invoices &amp; Receipts (KES)
+                  </h2>
+                  {orders.length === 0 ? (
+                    <p className="text-sm text-slate-600">
+                      Invoices and receipts are automatically generated here with
+                      GELWO company details once you place an order.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {orders.map((ord) => (
+                        <div
+                          key={ord.orderRef}
+                          className="p-4 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="font-mono font-bold text-sm text-brand-navy">
+                              Ref: {ord.orderRef}
+                            </div>
+                            <div className="text-xs text-slate-600">
+                              Method: {ord.paymentPreference} • Status:{" "}
+                              {ord.status}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-display font-bold text-base text-brand-violet mr-2">
+                              {formatKES(ord.totalKES)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => downloadOrderReceiptOrInvoice(ord, "INVOICE")}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-brand-navy"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Invoice
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadOrderReceiptOrInvoice(ord, "RECEIPT")}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-semibold"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Receipt
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Delivery Notes Sent by Admin */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                  <h2 className="font-display font-bold text-lg text-brand-navy">
+                    Delivery Notes From GELWO Admin
+                  </h2>
+                  {deliveryNotes.filter((n) => n.customerId === customer.id).length === 0 ? (
+                    <p className="text-sm text-slate-600">
+                      No delivery notes uploaded for your account yet. When
+                      Admin dispatches your order and uploads a delivery note,
+                      it will appear here for download.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {deliveryNotes
+                        .filter((n) => n.customerId === customer.id)
+                        .map((dn) => (
+                          <div
+                            key={dn.id}
+                            className="p-4 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div>
+                              <div className="font-mono font-bold text-sm text-brand-violet">
+                                {dn.noteRef} {dn.orderRef ? `• Order ${dn.orderRef}` : ""}
+                              </div>
+                              <div className="text-xs text-slate-600">
+                                File: {dn.fileName}{dn.notes ? ` • ${dn.notes}` : ""}
+                              </div>
+                            </div>
+                            <a
+                              href={dn.fileDataUrl}
+                              download={dn.fileName}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Download Delivery Note
+                            </a>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "returns" && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-5">
+                <h2 className="font-display font-bold text-lg text-brand-navy">
+                  Returns &amp; Refund Requests
+                </h2>
+                {retNotice && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {retNotice}
+                  </div>
+                )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const res = submitReturnRequest({
+                      orderRef: retOrderRef,
+                      productName: retProduct,
+                      reason: retReason,
+                      description: retDesc,
+                    });
+                    setRetNotice(
+                      `Return request ${res.returnRef} submitted for review.`
+                    );
+                    setRetOrderRef("");
+                    setRetProduct("");
+                    setRetDesc("");
+                  }}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                >
+                  <input
+                    required
+                    value={retOrderRef}
+                    onChange={(e) => setRetOrderRef(e.target.value)}
+                    placeholder="Order Reference (GLW-ORD-...)"
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <input
+                    required
+                    value={retProduct}
+                    onChange={(e) => setRetProduct(e.target.value)}
+                    placeholder="Product Name"
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <select
+                    value={retReason}
+                    onChange={(e) => setRetReason(e.target.value)}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-brand-cloud sm:col-span-2"
+                  >
+                    <option>Defective / Damaged Item</option>
+                    <option>Wrong Item Supplied</option>
+                    <option>Order Cancellation Before Dispatch</option>
+                  </select>
+                  <textarea
+                    required
+                    rows={2}
+                    value={retDesc}
+                    onChange={(e) => setRetDesc(e.target.value)}
+                    placeholder="Describe the issue..."
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm sm:col-span-2"
+                  />
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-brand-navy text-white text-xs font-semibold sm:w-fit"
+                  >
+                    Submit Return Request
+                  </button>
+                </form>
+
+                {returnRequests.length > 0 && (
+                  <div className="space-y-2 pt-3 border-t border-slate-100">
+                    {returnRequests.map((r) => (
+                      <div
+                        key={r.returnRef}
+                        className="p-3 rounded-xl bg-brand-cloud text-xs flex justify-between"
+                      >
+                        <span>
+                          <strong>{r.returnRef}</strong> ({r.orderRef}) —{" "}
+                          {r.productName}
+                        </span>
+                        <span className="font-semibold text-brand-violet">
+                          {r.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "support" && (
+              <div className="space-y-6">
+                {/* Direct Customer <-> Admin Messaging */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                  <h2 className="font-display font-bold text-lg text-brand-navy">
+                    Direct Messages with GELWO Admin
+                  </h2>
+                  <div className="max-h-64 overflow-y-auto space-y-2.5 p-3 rounded-xl bg-brand-cloud border border-slate-200">
+                    {customerMessages.filter((m) => m.customerId === customer.id).length === 0 ? (
+                      <p className="text-xs text-slate-500 text-center py-6">
+                        Start a conversation with GELWO Admin regarding your
+                        orders, quotations or deliveries.
+                      </p>
+                    ) : (
+                      customerMessages
+                        .filter((m) => m.customerId === customer.id)
+                        .map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`p-3 rounded-xl text-xs max-w-[85%] ${
+                              msg.sender === "customer"
+                                ? "ml-auto bg-brand-navy text-white"
+                                : "bg-white border border-slate-200 text-brand-navy"
+                            }`}
+                          >
+                            <div className="font-bold text-[10px] opacity-75 mb-0.5">
+                              {msg.sender === "customer" ? "You" : "GELWO Admin"} •{" "}
+                              {new Date(msg.timestamp).toLocaleTimeString()}
+                            </div>
+                            <div>{msg.text}</div>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      sendCustomerMessage(
+                        customer.id,
+                        customer.fullName,
+                        "customer",
+                        chatInput
+                      );
+                      setChatInput("");
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      required
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Write a message to GELWO Admin..."
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Send
+                    </button>
+                  </form>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-5">
+                  <h2 className="font-display font-bold text-lg text-brand-navy">
+                    Support Tickets
+                  </h2>
+                {supNotice && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                    {supNotice}
+                  </div>
+                )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const t = submitSupportTicket({
+                      subject: supSubject,
+                      message: supMessage,
+                    });
+                    setSupNotice(
+                      `Support ticket ${t.ticketRef} opened. Our desk will reply shortly.`
+                    );
+                    setSupSubject("");
+                    setSupMessage("");
+                  }}
+                  className="space-y-3"
+                >
+                  <input
+                    required
+                    value={supSubject}
+                    onChange={(e) => setSupSubject(e.target.value)}
+                    placeholder="Support Subject"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <textarea
+                    required
+                    rows={3}
+                    value={supMessage}
+                    onChange={(e) => setSupMessage(e.target.value)}
+                    placeholder="How can our support team assist you?"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                  >
+                    Send Support Message
+                  </button>
+                </form>
+
+                {supportTickets.length > 0 && (
+                  <div className="space-y-2 pt-3 border-t border-slate-100">
+                    {supportTickets.map((t) => (
+                      <div
+                        key={t.ticketRef}
+                        className="p-3 rounded-xl bg-brand-cloud text-xs flex justify-between"
+                      >
+                        <span>
+                          <strong>{t.ticketRef}</strong> — {t.subject}
+                        </span>
+                        <span className="font-semibold text-brand-emerald">
+                          {t.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "profile" && (
+              <div className="space-y-6">
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                  <h2 className="font-display font-bold text-lg text-brand-navy">
+                    Account Profile
+                  </h2>
+                  {profileSaved && (
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                      Profile updated.
+                    </div>
+                  )}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setProfileSaved(true);
+                      setTimeout(() => setProfileSaved(false), 2500);
+                    }}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                  >
+                    <input
+                      value={customer.fullName}
+                      onChange={(e) =>
+                        updateCustomerProfile({ fullName: e.target.value })
+                      }
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      placeholder="Full Name"
+                    />
+                    <input
+                      value={customer.phone}
+                      onChange={(e) =>
+                        updateCustomerProfile({ phone: e.target.value })
+                      }
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                      placeholder="Phone"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-brand-navy text-white text-xs font-semibold sm:w-fit"
+                    >
+                      Save Profile
+                    </button>
+                  </form>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                  <h2 className="font-display font-bold text-lg text-brand-navy flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-brand-violet" />
+                    Saved Delivery Addresses
+                  </h2>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      addSavedAddress({
+                        label: addrLabel || "Office",
+                        county: addrCounty,
+                        town: addrTown,
+                        estate: addrEstate,
+                        street: addrStreet,
+                      });
+                      setAddrLabel("");
+                      setAddrTown("");
+                      setAddrEstate("");
+                      setAddrStreet("");
+                    }}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                  >
+                    <input
+                      required
+                      value={addrLabel}
+                      onChange={(e) => setAddrLabel(e.target.value)}
+                      placeholder="Label (e.g. Main Office)"
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                    <input
+                      required
+                      value={addrCounty}
+                      onChange={(e) => setAddrCounty(e.target.value)}
+                      placeholder="County"
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                    <input
+                      required
+                      value={addrTown}
+                      onChange={(e) => setAddrTown(e.target.value)}
+                      placeholder="Town"
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                    <input
+                      required
+                      value={addrEstate}
+                      onChange={(e) => setAddrEstate(e.target.value)}
+                      placeholder="Estate / Area"
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                    />
+                    <input
+                      required
+                      value={addrStreet}
+                      onChange={(e) => setAddrStreet(e.target.value)}
+                      placeholder="Street / Building"
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:col-span-2"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold sm:w-fit"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Address
+                    </button>
+                  </form>
+
+                  {savedAddresses.length > 0 && (
+                    <div className="space-y-2 pt-2">
+                      {savedAddresses.map((addr) => (
+                        <div
+                          key={addr.id}
+                          className="p-3 rounded-xl bg-brand-cloud border border-slate-200 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <strong className="text-brand-navy">
+                              {addr.label}:
+                            </strong>{" "}
+                            {addr.street}, {addr.estate}, {addr.town},{" "}
+                            {addr.county}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeSavedAddress(addr.id)}
+                            className="text-slate-400 hover:text-brand-red"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

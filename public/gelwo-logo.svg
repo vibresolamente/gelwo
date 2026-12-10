@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 200" fill="none">
+  <!-- Dotted globe arc on the left -->
+  <g fill="#1D4ED8" opacity="0.85">
+    <circle cx="72" cy="24" r="2.2"/><circle cx="82" cy="22" r="2.2"/><circle cx="92" cy="21" r="2.2"/>
+    <circle cx="58" cy="34" r="2.3"/><circle cx="68" cy="32" r="2.3"/><circle cx="78" cy="30" r="2.3"/>
+    <circle cx="46" cy="46" r="2.4"/><circle cx="56" cy="44" r="2.4"/><circle cx="66" cy="42" r="2.4"/>
+    <circle cx="36" cy="60" r="2.5"/><circle cx="46" cy="58" r="2.5"/><circle cx="56" cy="55" r="2.5"/>
+    <circle cx="29" cy="76" r="2.5"/><circle cx="39" cy="74" r="2.5"/><circle cx="49" cy="71" r="2.5"/>
+    <circle cx="26" cy="94" r="2.5"/><circle cx="36" cy="92" r="2.5"/><circle cx="46" cy="89" r="2.5"/>
+    <circle cx="27" cy="112" r="2.5"/><circle cx="37" cy="110" r="2.5"/><circle cx="47" cy="107" r="2.5"/>
+    <circle cx="32" cy="130" r="2.5"/><circle cx="42" cy="127" r="2.5"/><circle cx="52" cy="124" r="2.5"/>
+    <circle cx="41" cy="146" r="2.4"/><circle cx="51" cy="143" r="2.4"/><circle cx="61" cy="140" r="2.4"/>
+    <circle cx="54" cy="160" r="2.3"/><circle cx="64" cy="156" r="2.3"/>
+    <circle cx="70" cy="171" r="2.2"/><circle cx="80" cy="167" r="2.2"/>
+  </g>
+  <!-- Circuit arc & nodes on the right -->
+  <path d="M98 20 A82 82 0 0 1 182 135" stroke="#1E3A8A" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M148 38 A82 82 0 0 1 182 108" stroke="#22A83B" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="152" cy="41" r="6" fill="#FFFFFF" stroke="#1E3A8A" stroke-width="3"/>
+  <circle cx="177" cy="74" r="6" fill="#FFFFFF" stroke="#22A83B" stroke-width="3"/>
+  <circle cx="182" cy="133" r="6" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+  <!-- Bold Navy G -->
+  <path d="M155 72 A52 52 0 1 0 156 132 L120 132 L120 112 L138 112 A33 33 0 1 1 138 88 Z" fill="#0B2265"/>
+  <!-- Inner Green Geometric G/T accent -->
+  <path d="M104 94 L164 94 L164 162 L144 162 L144 112 L104 112 Z" fill="#22A83B"/>
+</svg>
+

@@ -1,0 +1,911 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  OrderStatus,
+  STORE_CATEGORIES,
+  STORE_PRODUCTS,
+  StoreCategory,
+  StoreProduct,
+} from "@/data/storeCatalog";
+import {
+  INITIAL_SERVICE_CATEGORIES,
+  SERVICE_DIVISIONS,
+  ServiceCategory,
+  ServiceDivision,
+} from "@/data/servicesCatalog";
+import { COMPANY } from "@/data/company";
+
+export interface CartItem {
+  productId: string;
+  sku: string;
+  name: string;
+  categoryName: string;
+  unitPriceKES: number;
+  quantity: number;
+  fulfilmentEstimate: string;
+}
+
+export interface OrderTracking {
+  lat: number;
+  lng: number;
+  label: string;
+  note?: string;
+  updatedAt: string;
+}
+
+export interface SubmittedOrder {
+  orderRef: string;
+  createdAt: string;
+  customerId?: string;
+  customerType: "guest" | "registered";
+  fullName: string;
+  phone: string;
+  email: string;
+  organisation?: string;
+  county: string;
+  town: string;
+  estate: string;
+  street: string;
+  deliveryInstructions?: string;
+  fulfilmentMethod: "delivery" | "collection";
+  paymentPreference: "M-Pesa (STK Push)" | "Card (Visa / Mastercard)" | "Bank Transfer";
+  items: CartItem[];
+  subtotalKES: number;
+  deliveryFeeKES: number;
+  totalKES: number;
+  status: OrderStatus;
+  tracking?: OrderTracking;
+}
+
+export interface SubmittedQuote {
+  quoteRef: string;
+  createdAt: string;
+  customerId?: string;
+  customerOrOrg: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  productsRequested: string;
+  quantities: string;
+  specifications: string;
+  deliveryLocation: string;
+  expectedDate: string;
+  notes?: string;
+  quotedAmountKES?: number;
+  status: "Pending Supplier Review" | "Quoted - Awaiting Customer" | "Accepted";
+}
+
+export interface SubmittedServiceRequest {
+  requestRef: string;
+  createdAt: string;
+  customerId?: string;
+  serviceSlug: string;
+  serviceTitle: string;
+  customerOrOrg: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  siteLocation: string;
+  preferredDate: string;
+  scopeDescription: string;
+  status: "Pending Technical Assessment";
+}
+
+export interface SubmittedEnquiry {
+  enquiryRef: string;
+  createdAt: string;
+  type: "General Enquiry" | "Request for Quotation" | "Product Enquiry" | "Service Enquiry";
+  fullName: string;
+  organisation?: string;
+  phone: string;
+  email: string;
+  subject: string;
+  details: string;
+  status: "Received";
+}
+
+export interface CustomerProfile {
+  id: string;
+  accountType: "Personal" | "Company";
+  fullName: string;
+  organisation?: string;
+  email: string;
+  phone: string;
+  createdAt?: string;
+}
+
+export interface SavedAddress {
+  id: string;
+  label: string;
+  county: string;
+  town: string;
+  estate: string;
+  street: string;
+}
+
+export interface ReturnRequest {
+  returnRef: string;
+  createdAt: string;
+  orderRef: string;
+  productName: string;
+  reason: string;
+  description: string;
+  status: "Under Review";
+}
+
+export interface SupportTicket {
+  ticketRef: string;
+  createdAt: string;
+  subject: string;
+  message: string;
+  status: "Open";
+}
+
+export interface DeliveryNoteRecord {
+  id: string;
+  noteRef: string;
+  customerId: string;
+  customerName: string;
+  orderRef?: string;
+  fileName: string;
+  fileDataUrl: string;
+  notes?: string;
+  uploadedAt: string;
+}
+
+export interface CustomerMessage {
+  id: string;
+  customerId: string;
+  customerName: string;
+  sender: "customer" | "admin";
+  text: string;
+  timestamp: string;
+}
+
+export interface SupplierRecord {
+  id: string;
+  name: string;
+  category: string;
+  phone: string;
+  email: string;
+  leadTimeDays: string;
+  active: boolean;
+}
+
+export interface PurchaseOrderRecord {
+  poRef: string;
+  createdAt: string;
+  supplierName: string;
+  orderRef: string;
+  itemsSummary: string;
+  costKES: number;
+  status: "Issued" | "Confirmed by Supplier" | "Received";
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  staff: string;
+  action: string;
+  target: string;
+}
+
+interface StoreContextValue {
+  cart: CartItem[];
+  cartCount: number;
+  cartSubtotalKES: number;
+  orders: SubmittedOrder[];
+  quotes: SubmittedQuote[];
+  serviceRequests: SubmittedServiceRequest[];
+  enquiries: SubmittedEnquiry[];
+  customer: CustomerProfile | null;
+  customers: CustomerProfile[];
+  savedAddresses: SavedAddress[];
+  returnRequests: ReturnRequest[];
+  supportTickets: SupportTicket[];
+  deliveryNotes: DeliveryNoteRecord[];
+  customerMessages: CustomerMessage[];
+  suppliers: SupplierRecord[];
+  purchaseOrders: PurchaseOrderRecord[];
+  auditLogs: AuditLogEntry[];
+  catalogProducts: StoreProduct[];
+  catalogCategories: StoreCategory[];
+  catalogServices: ServiceDivision[];
+  serviceCategories: ServiceCategory[];
+  addToCart: (product: StoreProduct, qty?: number) => void;
+  updateQuantity: (productId: string, qty: number) => void;
+  removeFromCart: (productId: string) => void;
+  clearCart: () => void;
+  placeOrder: (
+    orderData: Omit<SubmittedOrder, "orderRef" | "createdAt" | "status">
+  ) => SubmittedOrder;
+  updateOrderStatus: (
+    orderRef: string,
+    status: OrderStatus,
+    staff?: string,
+    revisedTotalKES?: number
+  ) => void;
+  updateOrderTracking: (
+    orderRef: string,
+    tracking: Omit<OrderTracking, "updatedAt">
+  ) => void;
+  submitQuote: (
+    quoteData: Omit<SubmittedQuote, "quoteRef" | "createdAt" | "status">
+  ) => SubmittedQuote;
+  respondToQuote: (quoteRef: string, quotedAmountKES: number) => void;
+  acceptQuote: (quoteRef: string) => void;
+  submitServiceRequest: (
+    reqData: Omit<SubmittedServiceRequest, "requestRef" | "createdAt" | "status">
+  ) => SubmittedServiceRequest;
+  submitEnquiry: (
+    enqData: Omit<SubmittedEnquiry, "enquiryRef" | "createdAt" | "status">
+  ) => SubmittedEnquiry;
+  loginCustomer: (profile: CustomerProfile) => void;
+  logoutCustomer: () => void;
+  updateCustomerProfile: (updates: Partial<CustomerProfile>) => void;
+  deleteCustomerAccount: (customerId: string) => void;
+  addSavedAddress: (addr: Omit<SavedAddress, "id">) => void;
+  removeSavedAddress: (id: string) => void;
+  submitReturnRequest: (
+    ret: Omit<ReturnRequest, "returnRef" | "createdAt" | "status">
+  ) => ReturnRequest;
+  submitSupportTicket: (
+    ticket: Omit<SupportTicket, "ticketRef" | "createdAt" | "status">
+  ) => SupportTicket;
+  sendDeliveryNote: (
+    note: Omit<DeliveryNoteRecord, "id" | "noteRef" | "uploadedAt">
+  ) => DeliveryNoteRecord;
+  sendCustomerMessage: (
+    customerId: string,
+    customerName: string,
+    sender: "customer" | "admin",
+    text: string
+  ) => void;
+  addSupplier: (supplier: Omit<SupplierRecord, "id">) => void;
+  createPurchaseOrder: (
+    po: Omit<PurchaseOrderRecord, "poRef" | "createdAt" | "status">
+  ) => PurchaseOrderRecord;
+  addCatalogProduct: (product: Omit<StoreProduct, "id">) => void;
+  deleteCatalogProduct: (productId: string) => void;
+  updateCatalogProductPrice: (productId: string, priceKES: number | null) => void;
+  addCatalogCategory: (name: string, description: string) => void;
+  deleteCatalogCategory: (categoryId: string) => void;
+  toggleCatalogCategoryActive: (categoryId: string) => void;
+  addCatalogService: (service: ServiceDivision) => void;
+  deleteCatalogService: (slug: string) => void;
+  addServiceCategory: (name: string, description: string) => void;
+  deleteServiceCategory: (id: string) => void;
+}
+
+const StoreContext = createContext<StoreContextValue | undefined>(undefined);
+
+const CART_KEY = "gelwo_store_cart_v1";
+const ORDERS_KEY = "gelwo_store_orders_v1";
+const QUOTES_KEY = "gelwo_store_quotes_v1";
+const SERVICES_KEY = "gelwo_service_requests_v1";
+const ENQUIRIES_KEY = "gelwo_enquiries_v1";
+const CUSTOMER_KEY = "gelwo_customer_profile_v1";
+const CUSTOMERS_KEY = "gelwo_customers_registry_v1";
+const ADDRESSES_KEY = "gelwo_customer_addresses_v1";
+const RETURNS_KEY = "gelwo_customer_returns_v1";
+const TICKETS_KEY = "gelwo_customer_tickets_v1";
+const DELIVERY_NOTES_KEY = "gelwo_delivery_notes_v1";
+const MESSAGES_KEY = "gelwo_customer_messages_v1";
+const SUPPLIERS_KEY = "gelwo_admin_suppliers_v1";
+const POS_KEY = "gelwo_admin_pos_v1";
+const AUDIT_KEY = "gelwo_admin_audit_v1";
+const PRODUCTS_KEY = "gelwo_catalog_products_v1";
+const CATEGORIES_KEY = "gelwo_catalog_categories_v1";
+const CATALOG_SERVICES_KEY = "gelwo_catalog_services_v1";
+const SERVICE_CATEGORIES_KEY = "gelwo_service_categories_v1";
+
+const DEFAULT_CUSTOMERS: CustomerProfile[] = [
+  {
+    id: "cust-demo-01",
+    accountType: "Company",
+    fullName: "Demo Client",
+    organisation: "Western Tech & Supplies Ltd",
+    email: "client@gelwotech.example",
+    phone: "0112 556 940",
+    createdAt: "2026-01-10T09:00:00.000Z",
+  },
+];
+
+const DEFAULT_SUPPLIERS: SupplierRecord[] = [
+  {
+    id: "sup-1",
+    name: "Nairobi ICT & Biometrics Distributors",
+    category: "ICT & Biometric Equipment",
+    phone: "+254 700 111 222",
+    email: "sales@ictdist.example",
+    leadTimeDays: "2–4 Days",
+    active: true,
+  },
+  {
+    id: "sup-2",
+    name: "Rift Solar & Electrical Wholesalers",
+    category: "Solar & Electrical Equipment",
+    phone: "+254 700 333 444",
+    email: "orders@riftsolar.example",
+    leadTimeDays: "3–5 Days",
+    active: true,
+  },
+  {
+    id: "sup-3",
+    name: "Western Stationery & General Supplies",
+    category: "Office Stationery & General Supplies",
+    phone: "+254 700 555 666",
+    email: "supply@westernstationery.example",
+    leadTimeDays: "1–3 Days",
+    active: true,
+  },
+];
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [orders, setOrders] = useState<SubmittedOrder[]>([]);
+  const [quotes, setQuotes] = useState<SubmittedQuote[]>([]);
+  const [serviceRequests, setServiceRequests] = useState<SubmittedServiceRequest[]>([]);
+  const [enquiries, setEnquiries] = useState<SubmittedEnquiry[]>([]);
+  const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+  const [customers, setCustomers] = useState<CustomerProfile[]>(DEFAULT_CUSTOMERS);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [deliveryNotes, setDeliveryNotes] = useState<DeliveryNoteRecord[]>([]);
+  const [customerMessages, setCustomerMessages] = useState<CustomerMessage[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierRecord[]>(DEFAULT_SUPPLIERS);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<StoreProduct[]>(STORE_PRODUCTS);
+  const [catalogCategories, setCatalogCategories] = useState<StoreCategory[]>(STORE_CATEGORIES);
+  const [catalogServices, setCatalogServices] = useState<ServiceDivision[]>(SERVICE_DIVISIONS);
+  const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>(
+    INITIAL_SERVICE_CATEGORIES
+  );
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const load = <T,>(key: string, setter: (val: T) => void) => {
+        const raw = localStorage.getItem(key);
+        if (raw) setter(JSON.parse(raw));
+      };
+      load(CART_KEY, setCart);
+      load(ORDERS_KEY, setOrders);
+      load(QUOTES_KEY, setQuotes);
+      load(SERVICES_KEY, setServiceRequests);
+      load(ENQUIRIES_KEY, setEnquiries);
+      load(CUSTOMER_KEY, setCustomer);
+      load(CUSTOMERS_KEY, setCustomers);
+      load(ADDRESSES_KEY, setSavedAddresses);
+      load(RETURNS_KEY, setReturnRequests);
+      load(TICKETS_KEY, setSupportTickets);
+      load(DELIVERY_NOTES_KEY, setDeliveryNotes);
+      load(MESSAGES_KEY, setCustomerMessages);
+      load(SUPPLIERS_KEY, setSuppliers);
+      load(POS_KEY, setPurchaseOrders);
+      load(AUDIT_KEY, setAuditLogs);
+      load(PRODUCTS_KEY, setCatalogProducts);
+      load(CATEGORIES_KEY, setCatalogCategories);
+      load(CATALOG_SERVICES_KEY, setCatalogServices);
+      load(SERVICE_CATEGORIES_KEY, setServiceCategories);
+    } catch {
+      // ignore storage errors
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+      localStorage.setItem(QUOTES_KEY, JSON.stringify(quotes));
+      localStorage.setItem(SERVICES_KEY, JSON.stringify(serviceRequests));
+      localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(enquiries));
+      if (customer) {
+        localStorage.setItem(CUSTOMER_KEY, JSON.stringify(customer));
+      } else {
+        localStorage.removeItem(CUSTOMER_KEY);
+      }
+      localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(customers));
+      localStorage.setItem(ADDRESSES_KEY, JSON.stringify(savedAddresses));
+      localStorage.setItem(RETURNS_KEY, JSON.stringify(returnRequests));
+      localStorage.setItem(TICKETS_KEY, JSON.stringify(supportTickets));
+      localStorage.setItem(DELIVERY_NOTES_KEY, JSON.stringify(deliveryNotes));
+      localStorage.setItem(MESSAGES_KEY, JSON.stringify(customerMessages));
+      localStorage.setItem(SUPPLIERS_KEY, JSON.stringify(suppliers));
+      localStorage.setItem(POS_KEY, JSON.stringify(purchaseOrders));
+      localStorage.setItem(AUDIT_KEY, JSON.stringify(auditLogs));
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(catalogProducts));
+      localStorage.setItem(CATEGORIES_KEY, JSON.stringify(catalogCategories));
+      localStorage.setItem(CATALOG_SERVICES_KEY, JSON.stringify(catalogServices));
+      localStorage.setItem(SERVICE_CATEGORIES_KEY, JSON.stringify(serviceCategories));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    cart,
+    orders,
+    quotes,
+    serviceRequests,
+    enquiries,
+    customer,
+    customers,
+    savedAddresses,
+    returnRequests,
+    supportTickets,
+    deliveryNotes,
+    customerMessages,
+    suppliers,
+    purchaseOrders,
+    auditLogs,
+    catalogProducts,
+    catalogCategories,
+    catalogServices,
+    serviceCategories,
+    hydrated,
+  ]);
+
+  const addAudit = (staff: string, action: string, target: string) => {
+    setAuditLogs((prev) => [
+      {
+        id: `aud-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        staff,
+        action,
+        target,
+      },
+      ...prev,
+    ]);
+  };
+
+  const addToCart = (product: StoreProduct, qty = 1) => {
+    if (!product.directOrderEnabled || product.priceKES === null) return;
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.productId === product.id ? { ...i, quantity: i.quantity + qty } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          sku: product.sku,
+          name: product.name,
+          categoryName: product.categoryName,
+          unitPriceKES: product.priceKES!,
+          quantity: qty,
+          fulfilmentEstimate: product.fulfilmentEstimate,
+        },
+      ];
+    });
+  };
+
+  const updateQuantity = (productId: string, qty: number) => {
+    if (qty <= 0) {
+      removeFromCart(productId);
+      return;
+    }
+    setCart((prev) =>
+      prev.map((i) => (i.productId === productId ? { ...i, quantity: qty } : i))
+    );
+  };
+
+  const removeFromCart = (productId: string) => {
+    setCart((prev) => prev.filter((i) => i.productId !== productId));
+  };
+
+  const clearCart = () => setCart([]);
+
+  const placeOrder = (
+    orderData: Omit<SubmittedOrder, "orderRef" | "createdAt" | "status">
+  ): SubmittedOrder => {
+    const newOrder: SubmittedOrder = {
+      ...orderData,
+      customerId: orderData.customerId || customer?.id,
+      orderRef: `GLW-ORD-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Awaiting supplier confirmation",
+      tracking: {
+        lat: COMPANY.contact.gps.lat,
+        lng: COMPANY.contact.gps.lng,
+        label: "GELWO Kakamega Dispatch Hub (Awaiting Supplier Confirmation)",
+        updatedAt: new Date().toISOString(),
+      },
+    };
+    setOrders((prev) => [newOrder, ...prev]);
+    setCart([]);
+    return newOrder;
+  };
+
+  const updateOrderStatus = (
+    orderRef: string,
+    status: OrderStatus,
+    staff = "Admin",
+    revisedTotalKES?: number
+  ) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.orderRef === orderRef
+          ? {
+              ...o,
+              status,
+              totalKES: revisedTotalKES !== undefined ? revisedTotalKES : o.totalKES,
+            }
+          : o
+      )
+    );
+    addAudit(staff, `Updated order status to "${status}"`, orderRef);
+  };
+
+  const updateOrderTracking = (
+    orderRef: string,
+    tracking: Omit<OrderTracking, "updatedAt">
+  ) => {
+    const updated: OrderTracking = {
+      ...tracking,
+      updatedAt: new Date().toISOString(),
+    };
+    setOrders((prev) =>
+      prev.map((o) => (o.orderRef === orderRef ? { ...o, tracking: updated } : o))
+    );
+    addAudit("Admin", `Updated live map tracking: ${tracking.label}`, orderRef);
+  };
+
+  const submitQuote = (
+    quoteData: Omit<SubmittedQuote, "quoteRef" | "createdAt" | "status">
+  ): SubmittedQuote => {
+    const matchedCustomer =
+      customer ||
+      customers.find(
+        (c) => c.email.toLowerCase() === quoteData.email.toLowerCase()
+      );
+    const newQuote: SubmittedQuote = {
+      ...quoteData,
+      customerId: quoteData.customerId || matchedCustomer?.id,
+      quoteRef: `GLW-QT-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Pending Supplier Review",
+    };
+    setQuotes((prev) => [newQuote, ...prev]);
+    return newQuote;
+  };
+
+  const respondToQuote = (quoteRef: string, quotedAmountKES: number) => {
+    setQuotes((prev) =>
+      prev.map((q) =>
+        q.quoteRef === quoteRef
+          ? { ...q, quotedAmountKES, status: "Quoted - Awaiting Customer" }
+          : q
+      )
+    );
+    addAudit("Admin", `Sent KSh ${quotedAmountKES.toLocaleString("en-KE")} quote`, quoteRef);
+  };
+
+  const acceptQuote = (quoteRef: string) => {
+    setQuotes((prev) =>
+      prev.map((q) => (q.quoteRef === quoteRef ? { ...q, status: "Accepted" } : q))
+    );
+    addAudit("Customer", "Accepted quotation", quoteRef);
+  };
+
+  const submitServiceRequest = (
+    reqData: Omit<SubmittedServiceRequest, "requestRef" | "createdAt" | "status">
+  ): SubmittedServiceRequest => {
+    const newReq: SubmittedServiceRequest = {
+      ...reqData,
+      customerId: reqData.customerId || customer?.id,
+      requestRef: `GLW-SRV-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Pending Technical Assessment",
+    };
+    setServiceRequests((prev) => [newReq, ...prev]);
+    return newReq;
+  };
+
+  const submitEnquiry = (
+    enqData: Omit<SubmittedEnquiry, "enquiryRef" | "createdAt" | "status">
+  ): SubmittedEnquiry => {
+    const newEnq: SubmittedEnquiry = {
+      ...enqData,
+      enquiryRef: `GLW-ENQ-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Received",
+    };
+    setEnquiries((prev) => [newEnq, ...prev]);
+    return newEnq;
+  };
+
+  const loginCustomer = (profile: CustomerProfile) => {
+    const withDate = {
+      ...profile,
+      createdAt: profile.createdAt || new Date().toISOString(),
+    };
+    setCustomer(withDate);
+    setCustomers((prev) => {
+      const exists = prev.some(
+        (c) =>
+          c.id === withDate.id ||
+          c.email.toLowerCase() === withDate.email.toLowerCase()
+      );
+      if (exists) {
+        return prev.map((c) =>
+          c.email.toLowerCase() === withDate.email.toLowerCase() ? withDate : c
+        );
+      }
+      return [withDate, ...prev];
+    });
+  };
+
+  const logoutCustomer = () => setCustomer(null);
+
+  const updateCustomerProfile = (updates: Partial<CustomerProfile>) => {
+    setCustomer((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...updates };
+      setCustomers((list) =>
+        list.map((c) => (c.id === updated.id ? updated : c))
+      );
+      return updated;
+    });
+  };
+
+  const deleteCustomerAccount = (customerId: string) => {
+    setCustomers((prev) => prev.filter((c) => c.id !== customerId));
+    if (customer?.id === customerId) {
+      setCustomer(null);
+    }
+    addAudit("Admin", "Deleted customer account", customerId);
+  };
+
+  const addSavedAddress = (addr: Omit<SavedAddress, "id">) => {
+    setSavedAddresses((prev) => [...prev, { ...addr, id: `addr-${Date.now()}` }]);
+  };
+
+  const removeSavedAddress = (id: string) => {
+    setSavedAddresses((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const submitReturnRequest = (
+    ret: Omit<ReturnRequest, "returnRef" | "createdAt" | "status">
+  ): ReturnRequest => {
+    const newRet: ReturnRequest = {
+      ...ret,
+      returnRef: `GLW-RET-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Under Review",
+    };
+    setReturnRequests((prev) => [newRet, ...prev]);
+    return newRet;
+  };
+
+  const submitSupportTicket = (
+    ticket: Omit<SupportTicket, "ticketRef" | "createdAt" | "status">
+  ): SupportTicket => {
+    const newTicket: SupportTicket = {
+      ...ticket,
+      ticketRef: `GLW-SUP-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Open",
+    };
+    setSupportTickets((prev) => [newTicket, ...prev]);
+    return newTicket;
+  };
+
+  const sendDeliveryNote = (
+    note: Omit<DeliveryNoteRecord, "id" | "noteRef" | "uploadedAt">
+  ): DeliveryNoteRecord => {
+    const newNote: DeliveryNoteRecord = {
+      ...note,
+      id: `dn-${Date.now()}`,
+      noteRef: `GLW-DN-${Math.floor(100000 + Math.random() * 900000)}`,
+      uploadedAt: new Date().toISOString(),
+    };
+    setDeliveryNotes((prev) => [newNote, ...prev]);
+    addAudit("Admin", `Sent delivery note to ${note.customerName}`, newNote.noteRef);
+    return newNote;
+  };
+
+  const sendCustomerMessage = (
+    customerId: string,
+    customerName: string,
+    sender: "customer" | "admin",
+    text: string
+  ) => {
+    if (!text.trim()) return;
+    setCustomerMessages((prev) => [
+      ...prev,
+      {
+        id: `msg-${Date.now()}`,
+        customerId,
+        customerName,
+        sender,
+        text: text.trim(),
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+  };
+
+  const addSupplier = (supplier: Omit<SupplierRecord, "id">) => {
+    const id = `sup-${Date.now()}`;
+    setSuppliers((prev) => [{ ...supplier, id }, ...prev]);
+    addAudit("Admin", `Added supplier "${supplier.name}"`, id);
+  };
+
+  const createPurchaseOrder = (
+    po: Omit<PurchaseOrderRecord, "poRef" | "createdAt" | "status">
+  ): PurchaseOrderRecord => {
+    const newPo: PurchaseOrderRecord = {
+      ...po,
+      poRef: `GLW-PO-${Math.floor(100000 + Math.random() * 900000)}`,
+      createdAt: new Date().toISOString(),
+      status: "Issued",
+    };
+    setPurchaseOrders((prev) => [newPo, ...prev]);
+    addAudit("Admin", `Issued Supplier PO to ${po.supplierName}`, newPo.poRef);
+    return newPo;
+  };
+
+  const addCatalogProduct = (product: Omit<StoreProduct, "id">) => {
+    const id = `prod-${Date.now()}`;
+    setCatalogProducts((prev) => [{ ...product, id }, ...prev]);
+    addAudit("Admin", `Added product "${product.name}"`, product.sku);
+  };
+
+  const deleteCatalogProduct = (productId: string) => {
+    setCatalogProducts((prev) => prev.filter((p) => p.id !== productId));
+    addAudit("Admin", "Deleted product", productId);
+  };
+
+  const updateCatalogProductPrice = (
+    productId: string,
+    priceKES: number | null
+  ) => {
+    setCatalogProducts((prev) =>
+      prev.map((p) => (p.id === productId ? { ...p, priceKES } : p))
+    );
+    addAudit("Admin", `Updated price to ${priceKES ?? "Quote Only"}`, productId);
+  };
+
+  const addCatalogCategory = (name: string, description: string) => {
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    const id = `cat-${Date.now()}`;
+    setCatalogCategories((prev) => [
+      ...prev,
+      {
+        id,
+        slug,
+        name,
+        description,
+        accent: "violet",
+        sortOrder: prev.length + 1,
+        active: true,
+      },
+    ]);
+    addAudit("Admin", `Added product category "${name}"`, id);
+  };
+
+  const deleteCatalogCategory = (categoryId: string) => {
+    setCatalogCategories((prev) => prev.filter((c) => c.id !== categoryId));
+    addAudit("Admin", "Deleted product category", categoryId);
+  };
+
+  const toggleCatalogCategoryActive = (categoryId: string) => {
+    setCatalogCategories((prev) =>
+      prev.map((c) => (c.id === categoryId ? { ...c, active: !c.active } : c))
+    );
+    addAudit("Admin", "Toggled category active status", categoryId);
+  };
+
+  const addCatalogService = (service: ServiceDivision) => {
+    setCatalogServices((prev) => [service, ...prev]);
+    addAudit("Admin", `Added service "${service.title}"`, service.slug);
+  };
+
+  const deleteCatalogService = (slug: string) => {
+    setCatalogServices((prev) => prev.filter((s) => s.slug !== slug));
+    addAudit("Admin", "Deleted service", slug);
+  };
+
+  const addServiceCategory = (name: string, description: string) => {
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    const id = `scat-${Date.now()}`;
+    setServiceCategories((prev) => [...prev, { id, slug, name, description }]);
+    addAudit("Admin", `Added service category "${name}"`, id);
+  };
+
+  const deleteServiceCategory = (id: string) => {
+    setServiceCategories((prev) => prev.filter((c) => c.id !== id));
+    addAudit("Admin", "Deleted service category", id);
+  };
+
+  const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const cartSubtotalKES = cart.reduce(
+    (acc, item) => acc + item.unitPriceKES * item.quantity,
+    0
+  );
+
+  return (
+    <StoreContext.Provider
+      value={{
+        cart,
+        cartCount,
+        cartSubtotalKES,
+        orders,
+        quotes,
+        serviceRequests,
+        enquiries,
+        customer,
+        customers,
+        savedAddresses,
+        returnRequests,
+        supportTickets,
+        deliveryNotes,
+        customerMessages,
+        suppliers,
+        purchaseOrders,
+        auditLogs,
+        catalogProducts,
+        catalogCategories,
+        catalogServices,
+        serviceCategories,
+        addToCart,
+        updateQuantity,
+        removeFromCart,
+        clearCart,
+        placeOrder,
+        updateOrderStatus,
+        updateOrderTracking,
+        submitQuote,
+        respondToQuote,
+        acceptQuote,
+        submitServiceRequest,
+        submitEnquiry,
+        loginCustomer,
+        logoutCustomer,
+        updateCustomerProfile,
+        deleteCustomerAccount,
+        addSavedAddress,
+        removeSavedAddress,
+        submitReturnRequest,
+        submitSupportTicket,
+        sendDeliveryNote,
+        sendCustomerMessage,
+        addSupplier,
+        createPurchaseOrder,
+        addCatalogProduct,
+        deleteCatalogProduct,
+        updateCatalogProductPrice,
+        addCatalogCategory,
+        deleteCatalogCategory,
+        toggleCatalogCategoryActive,
+        addCatalogService,
+        deleteCatalogService,
+        addServiceCategory,
+        deleteServiceCategory,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) {
+    throw new Error("useStore must be used within a StoreProvider");
+  }
+  return ctx;
+}
