@@ -56,6 +56,7 @@ export interface SubmittedOrder {
   totalKES: number;
   status: OrderStatus;
   tracking?: OrderTracking;
+  documentsApproved?: boolean;
 }
 
 export interface SubmittedQuote {
@@ -73,6 +74,8 @@ export interface SubmittedQuote {
   expectedDate: string;
   notes?: string;
   quotedAmountKES?: number;
+  quotationFileName?: string;
+  quotationFileUrl?: string;
   status: "Pending Supplier Review" | "Quoted - Awaiting Customer" | "Accepted";
 }
 
@@ -280,10 +283,12 @@ interface StoreContextValue {
     orderRef: string,
     tracking: Omit<OrderTracking, "updatedAt">
   ) => void;
+  approveOrderDocuments: (orderRef: string, approved: boolean) => void;
   submitQuote: (
     quoteData: Omit<SubmittedQuote, "quoteRef" | "createdAt" | "status">
   ) => SubmittedQuote;
   respondToQuote: (quoteRef: string, quotedAmountKES: number) => void;
+  uploadQuoteDocument: (quoteRef: string, fileName: string, fileUrl: string) => void;
   acceptQuote: (quoteRef: string) => void;
   submitServiceRequest: (
     reqData: Omit<SubmittedServiceRequest, "requestRef" | "createdAt" | "status">
@@ -928,6 +933,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Customer", "Accepted quotation", quoteRef);
   };
 
+  const approveOrderDocuments = (orderRef: string, approved: boolean) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.orderRef === orderRef ? { ...o, documentsApproved: approved } : o
+      )
+    );
+    addAudit(
+      "Admin",
+      approved ? "Approved Invoice, Receipt & Delivery Note" : "Revoked document approval",
+      orderRef
+    );
+  };
+
+  const uploadQuoteDocument = (
+    quoteRef: string,
+    fileName: string,
+    fileUrl: string
+  ) => {
+    setQuotes((prev) =>
+      prev.map((q) =>
+        q.quoteRef === quoteRef
+          ? {
+              ...q,
+              quotationFileName: fileName,
+              quotationFileUrl: fileUrl,
+              status: "Quoted - Awaiting Customer",
+            }
+          : q
+      )
+    );
+    addAudit("Admin", `Uploaded quotation document "${fileName}"`, quoteRef);
+  };
+
   const submitServiceRequest = (
     reqData: Omit<SubmittedServiceRequest, "requestRef" | "createdAt" | "status">
   ): SubmittedServiceRequest => {
@@ -1472,8 +1510,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         placeOrder,
         updateOrderStatus,
         updateOrderTracking,
+        approveOrderDocuments,
         submitQuote,
         respondToQuote,
+        uploadQuoteDocument,
         acceptQuote,
         submitServiceRequest,
         updateServiceRequestStatus,

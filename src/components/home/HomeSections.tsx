@@ -69,7 +69,7 @@ export function HeroSection() {
     <section className="relative overflow-hidden bg-brand-navy text-white">
       {/* Left-to-Right Sliding Advertisement Background */}
       {adBanners.length > 0 && (
-        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none z-0" aria-hidden="true">
           <div
             className="flex h-full transition-transform duration-1000 ease-in-out"
             style={{
@@ -86,12 +86,24 @@ export function HeroSection() {
                 <img
                   src={ad.imageUrl}
                   alt={ad.title}
-                  className="w-full h-full object-cover opacity-30"
+                  className="w-full h-full object-cover opacity-55"
                 />
               </div>
             ))}
           </div>
-          <div className="absolute inset-0 bg-brand-navy/65" />
+          <div className="absolute inset-0 bg-gradient-to-r from-brand-navy/85 via-brand-navy/65 to-brand-navy/50" />
+          {adBanners.length > 1 && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
+              {adBanners.map((ad, idx) => (
+                <span
+                  key={ad.id}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === slideIndex ? "w-6 bg-brand-emerald" : "w-2 bg-white/40"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
       {/* Decorative gradient orbs & grid */}

@@ -34,7 +34,6 @@ type PortalTab =
   | "orders"
   | "quotes"
   | "services"
-  | "payments"
   | "returns"
   | "wishlist"
   | "support"
@@ -480,7 +479,6 @@ export default function CustomerPortalPage() {
       label: `Service Requests (${serviceRequests.length})`,
       icon: Wrench,
     },
-    { id: "payments", label: "Invoices & Payments", icon: Receipt },
     {
       id: "returns",
       label: `Returns (${returnRequests.length})`,
@@ -639,22 +637,38 @@ export default function CustomerPortalPage() {
                             Total: {formatKES(ord.totalKES)}
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() => downloadOrderReceiptOrInvoice(ord, "INVOICE")}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-violet"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Invoice
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => downloadOrderReceiptOrInvoice(ord, "RECEIPT")}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-emerald"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Receipt
-                            </button>
+                            {ord.documentsApproved ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => downloadOrderReceiptOrInvoice(ord, "INVOICE")}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-violet"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  Invoice
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => downloadOrderReceiptOrInvoice(ord, "RECEIPT")}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-emerald"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  Receipt
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => downloadOrderReceiptOrInvoice(ord, "DELIVERY_NOTE")}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold hover:border-brand-azure"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  Delivery Note
+                                </button>
+                              </>
+                            ) : (
+                              <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-semibold">
+                                Invoice / Receipt / Delivery Note awaiting Admin approval
+                              </span>
+                            )}
                             {ord.status === "Awaiting customer approval" && (
                               <button
                                 type="button"
@@ -805,6 +819,18 @@ export default function CustomerPortalPage() {
                             )}
                           </div>
                         )}
+                        {q.quotationFileUrl && (
+                          <div className="pt-2">
+                            <a
+                              href={q.quotationFileUrl}
+                              download={q.quotationFileName || `${q.quoteRef}.html`}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-xs font-semibold"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Download Official Quotation ({q.quotationFileName || "Document"})
+                            </a>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -853,117 +879,6 @@ export default function CustomerPortalPage() {
                     ))}
                   </div>
                 )}
-              </div>
-            )}
-
-            {activeTab === "payments" && (
-              <div className="space-y-6">
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-                  <h2 className="font-display font-bold text-lg text-brand-navy">
-                    Auto-Generated Invoices &amp; Receipts (KES)
-                  </h2>
-                  {orders.length === 0 ? (
-                    <p className="text-sm text-slate-600">
-                      Invoices and receipts are automatically generated here with
-                      GELWO company details once you place an order.
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {orders.map((ord) => (
-                        <div
-                          key={ord.orderRef}
-                          className="p-4 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div>
-                            <div className="font-mono font-bold text-sm text-brand-navy">
-                              Ref: {ord.orderRef}
-                            </div>
-                            <div className="text-xs text-slate-600">
-                              Method: {ord.paymentPreference} • Status:{" "}
-                              {ord.status}
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-display font-bold text-base text-brand-violet mr-2">
-                              {formatKES(ord.totalKES)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => downloadOrderReceiptOrInvoice(ord, "INVOICE")}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-brand-navy"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Invoice
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => downloadOrderReceiptOrInvoice(ord, "RECEIPT")}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-semibold"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Receipt
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Documents Sent by Admin (Receipts, Invoices & Delivery Notes) */}
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-                  <h2 className="font-display font-bold text-lg text-brand-navy">
-                    Receipts, Invoices &amp; Delivery Notes From Admin
-                  </h2>
-                  {deliveryNotes.filter(
-                    (n) =>
-                      n.customerId === customer.id ||
-                      n.customerName.toLowerCase() === customer.fullName.toLowerCase()
-                  ).length === 0 ? (
-                    <p className="text-sm text-slate-600">
-                      No documents uploaded for your account yet. When Admin
-                      sends an Invoice, Receipt or Delivery Note to your
-                      account, it will appear here for download.
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {deliveryNotes
-                        .filter(
-                          (n) =>
-                            n.customerId === customer.id ||
-                            n.customerName.toLowerCase() === customer.fullName.toLowerCase()
-                        )
-                        .map((dn) => (
-                          <div
-                            key={dn.id}
-                            className="p-4 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                          >
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded-md bg-brand-violet/10 text-brand-violet text-[10px] font-bold">
-                                  {dn.docType || "DELIVERY_NOTE"}
-                                </span>
-                                <span className="font-mono font-bold text-sm text-brand-navy">
-                                  {dn.noteRef} {dn.orderRef ? `• Order ${dn.orderRef}` : ""}
-                                </span>
-                              </div>
-                              <div className="text-xs text-slate-600 mt-1">
-                                File: {dn.fileName}{dn.notes ? ` • ${dn.notes}` : ""}
-                              </div>
-                            </div>
-                            <a
-                              href={dn.fileDataUrl}
-                              download={dn.fileName}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Download Document
-                            </a>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
               </div>
             )}
 

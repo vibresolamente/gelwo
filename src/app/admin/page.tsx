@@ -25,6 +25,7 @@ import {
 import { useStore } from "@/context/StoreContext";
 import { ORDER_STATUS_WORKFLOW, OrderStatus } from "@/data/storeCatalog";
 import { COMPANY, formatKES } from "@/data/company";
+import { downloadBlankQuotationForm } from "@/utils/receiptGenerator";
 
 type AdminTab =
   | "dashboard"
@@ -79,12 +80,14 @@ export default function AdminPortalPage() {
     serviceCategories,
     updateOrderStatus,
     updateOrderTracking,
+    approveOrderDocuments,
     deleteCustomerAccount,
     sendDeliveryNote,
     sendCustomerMessage,
     addSupplier,
     createPurchaseOrder,
     respondToQuote,
+    uploadQuoteDocument,
     updateServiceRequestStatus,
     addCatalogProduct,
     editCatalogProduct,
@@ -723,6 +726,14 @@ export default function AdminPortalPage() {
                           {selectedCustomer.phone}
                         </p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => downloadBlankQuotationForm(selectedCustomer)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-azure text-white text-xs font-semibold hover:opacity-95"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Download Blank Quotation Form
+                      </button>
                     </div>
 
                     {/* Linked Orders & Quotes */}
@@ -753,9 +764,9 @@ export default function AdminPortalPage() {
                             </div>
                           ))}
                       </div>
-                      <div className="p-3 rounded-xl bg-brand-cloud border border-slate-200">
+                      <div className="p-3 rounded-xl bg-brand-cloud border border-slate-200 space-y-2">
                         <div className="font-bold text-brand-navy mb-1">
-                          Linked RFQs (
+                          Linked RFQs &amp; Quotations (
                           {
                             quotes.filter(
                               (q) =>
@@ -774,8 +785,32 @@ export default function AdminPortalPage() {
                                 selectedCustomer.email.toLowerCase()
                           )
                           .map((q) => (
-                            <div key={q.quoteRef} className="font-mono text-brand-azure">
-                              {q.quoteRef} — {q.status}
+                            <div key={q.quoteRef} className="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                              <div className="font-mono text-brand-azure font-bold">
+                                {q.quoteRef} — {q.status}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => downloadBlankQuotationForm(selectedCustomer, q.quoteRef)}
+                                  className="px-2 py-1 rounded bg-slate-100 text-brand-navy text-[10px] font-semibold"
+                                >
+                                  Blank Form
+                                </button>
+                                <label className="px-2 py-1 rounded bg-brand-emerald text-brand-navy text-[10px] font-bold cursor-pointer">
+                                  Upload Filled Quote
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const f = e.target.files?.[0];
+                                      if (!f) return;
+                                      const url = await uploadToStorage(f, "customer-documents", selectedCustomer.id);
+                                      uploadQuoteDocument(q.quoteRef, f.name, url);
+                                    }}
+                                  />
+                                </label>
+                              </div>
                             </div>
                           ))}
                       </div>
@@ -1047,6 +1082,21 @@ export default function AdminPortalPage() {
                             Confirm Supplier &amp; Request Payment
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            approveOrderDocuments(ord.orderRef, !ord.documentsApproved)
+                          }
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                            ord.documentsApproved
+                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                              : "bg-brand-navy text-white"
+                          }`}
+                        >
+                          {ord.documentsApproved
+                            ? "✓ Docs Approved for Customer"
+                            : "Approve Invoice, Receipt & Delivery Note"}
+                        </button>
                       </div>
 
                       {/* Live Map Tracking Controls */}
