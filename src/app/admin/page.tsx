@@ -81,8 +81,10 @@ export default function AdminPortalPage() {
     approveOrderDocuments,
     deleteCustomerAccount,
     sendDeliveryNote,
+    deleteDeliveryNote,
     sendCustomerMessage,
     addSupplier,
+    deleteSupplier,
     toggleSupplierActive,
     createPurchaseOrder,
     updatePurchaseOrderStatus,
@@ -486,6 +488,82 @@ export default function AdminPortalPage() {
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* Live Operations & Analytics Graphs */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <div className="font-display font-bold text-base text-brand-navy">
+                  Inventory Stock by Category (Live Units)
+                </div>
+                <div className="space-y-2.5">
+                  {catalogCategories.slice(0, 7).map((cat) => {
+                    const catQty = catalogProducts
+                      .filter((p) => p.categorySlug === cat.slug)
+                      .reduce((sum, p) => sum + (p.stockQuantity ?? 0), 0);
+                    const pct = Math.min(100, Math.round((catQty / 100) * 100));
+                    return (
+                      <div key={cat.id} className="space-y-1 text-xs">
+                        <div className="flex justify-between font-semibold text-slate-700">
+                          <span>{cat.name}</span>
+                          <span className="text-brand-violet">{catQty} units</span>
+                        </div>
+                        <div className="h-2.5 rounded-full bg-brand-cloud overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-brand-gradient transition-all duration-500"
+                            style={{ width: `${Math.max(4, pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <div className="font-display font-bold text-base text-brand-navy">
+                  Operations Pipeline &amp; Financial Flow
+                </div>
+                <div className="space-y-2.5 text-xs">
+                  {[
+                    { label: "Product Orders", count: orders.length, color: "bg-brand-violet" },
+                    { label: "Service Orders", count: serviceRequests.length, color: "bg-brand-azure" },
+                    { label: "Quotation Requests", count: quotes.length, color: "bg-brand-emerald" },
+                    { label: "Supplier Purchase Orders", count: purchaseOrders.length, color: "bg-amber-500" },
+                    { label: "Customer Messages", count: customerMessages.length, color: "bg-slate-700" },
+                  ].map((row) => {
+                    const maxCount = Math.max(
+                      1,
+                      orders.length,
+                      serviceRequests.length,
+                      quotes.length,
+                      purchaseOrders.length,
+                      customerMessages.length
+                    );
+                    const w = Math.round((row.count / maxCount) * 100);
+                    return (
+                      <div key={row.label} className="space-y-1">
+                        <div className="flex justify-between font-semibold text-slate-700">
+                          <span>{row.label}</span>
+                          <span>{row.count}</span>
+                        </div>
+                        <div className="h-2.5 rounded-full bg-brand-cloud overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${row.color} transition-all duration-500`}
+                            style={{ width: `${Math.max(6, w)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex justify-between text-xs">
+                  <span className="text-slate-500">Total Supplier PO Spend:</span>
+                  <strong className="text-brand-navy">
+                    {formatKES(purchaseOrders.reduce((s, p) => s + p.costKES, 0))}
+                  </strong>
+                </div>
+              </div>
             </div>
 
             {/* Live Admin Notifications Center */}
@@ -1364,13 +1442,22 @@ export default function AdminPortalPage() {
                               <span>
                                 <strong>{n.docType}</strong> {n.noteRef} — {n.fileName}
                               </span>
-                              <a
-                                href={n.fileDataUrl}
-                                download={n.fileName}
-                                className="px-2.5 py-1 rounded-md bg-brand-navy text-white font-semibold"
-                              >
-                                Download
-                              </a>
+                              <div className="flex items-center gap-1.5">
+                                <a
+                                  href={n.fileDataUrl}
+                                  download={n.fileName}
+                                  className="px-2.5 py-1 rounded-md bg-brand-navy text-white font-semibold"
+                                >
+                                  Download
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteDeliveryNote(n.id)}
+                                  className="px-2 py-1 rounded-md bg-red-50 text-brand-red font-semibold"
+                                >
+                                  Delete
+                                </button>
+                              </div>
                             </div>
                           ))}
                       </div>
@@ -2120,6 +2207,14 @@ export default function AdminPortalPage() {
                           className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-brand-navy text-[11px] font-semibold"
                         >
                           {s.active ? "Pause" : "Activate"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteSupplier(s.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-brand-red border border-red-200 text-[11px] font-semibold"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Delete
                         </button>
                       </div>
                     </div>

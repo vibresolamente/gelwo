@@ -326,6 +326,7 @@ interface StoreContextValue {
   sendDeliveryNote: (
     note: Omit<DeliveryNoteRecord, "id" | "noteRef" | "uploadedAt">
   ) => DeliveryNoteRecord;
+  deleteDeliveryNote: (id: string) => void;
   sendCustomerMessage: (
     customerId: string,
     customerName: string,
@@ -333,6 +334,7 @@ interface StoreContextValue {
     text: string
   ) => void;
   addSupplier: (supplier: Omit<SupplierRecord, "id">) => void;
+  deleteSupplier: (supplierId: string) => void;
   toggleSupplierActive: (supplierId: string) => void;
   createPurchaseOrder: (
     po: Omit<PurchaseOrderRecord, "poRef" | "createdAt" | "status">
@@ -501,9 +503,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Two-way Supabase hydration on mount
-  useEffect(() => {
-    fetch("/api/store/sync")
+  // Two-way Supabase hydration on mount + 5s live polling for real-time Admin <-> Customer sync
+  const fetchFromSupabase = () => {
+    fetch("/api/store/sync", { cache: "no-store" })
       .then((r) => r.json())
       .then((res) => {
         if (!res?.connected || !res?.data) return;
@@ -706,6 +708,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchFromSupabase();
+    const interval = setInterval(fetchFromSupabase, 5000);
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
@@ -1291,6 +1299,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return newNote;
   };
 
+  const deleteDeliveryNote = (id: string) => {
+    setDeliveryNotes((prev) => prev.filter((n) => n.id !== id));
+    syncToSupabase("delete", "delivery_notes", { matchColumn: "id", matchValue: id });
+    addAudit("User", "Deleted document", id);
+  };
+
   const sendCustomerMessage = (
     customerId: string,
     customerName: string,
@@ -1321,8 +1335,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addSupplier = (supplier: Omit<SupplierRecord, "id">) => {
     const id = `sup-${Date.now()}`;
-    setSuppliers((prev) => [{ ...supplier, id }, ...prev]);
+    const created = { ...supplier, id };
+    setSuppliers((prev) => [created, ...prev]);
+    syncToSupabase("upsert", "suppliers", {
+      record: {
+        id: created.id,
+        name: created.name,
+        category: created.category,
+        phone: created.phone,
+        email: created.email,
+        lead_time_days: created.leadTimeDays,
+        active: created.active,
+      },
+    });
     addAudit("Admin", `Added supplier "${supplier.name}"`, id);
+  };
+
+  const deleteSupplier = (supplierId: string) => {
+    setSuppliers((prev) => prev.filter((s) => s.id !== supplierId));
+    syncToSupabase("delete", "suppliers", { matchColumn: "id", matchValue: supplierId });
+    addAudit("Admin", "Deleted supplier account", supplierId);
   };
 
   const toggleSupplierActive = (supplierId: string) => {
@@ -1723,8 +1755,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         submitReturnRequest,
         submitSupportTicket,
         sendDeliveryNote,
+        deleteDeliveryNote,
         sendCustomerMessage,
         addSupplier,
+        deleteSupplier,
         toggleSupplierActive,
         createPurchaseOrder,
         updatePurchaseOrderStatus,

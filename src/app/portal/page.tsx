@@ -53,6 +53,7 @@ export default function CustomerPortalPage() {
     returnRequests,
     supportTickets,
     deliveryNotes,
+    deleteDeliveryNote,
     customerMessages,
     wishlistIds,
     catalogProducts,
@@ -724,15 +725,27 @@ export default function CustomerPortalPage() {
                                         dn.customerName.toLowerCase() === customer.fullName.toLowerCase()))
                                 )
                                 .map((dn) => (
-                                  <a
+                                  <div
                                     key={dn.id}
-                                    href={dn.fileDataUrl}
-                                    download={dn.fileName}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                                    className="inline-flex items-center gap-1 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold overflow-hidden"
                                   >
-                                    <Download className="w-3.5 h-3.5" />
-                                    {dn.docType}: {dn.fileName}
-                                  </a>
+                                    <a
+                                      href={dn.fileDataUrl}
+                                      download={dn.fileName}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 hover:opacity-90"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                      {dn.docType}: {dn.fileName}
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteDeliveryNote(dn.id)}
+                                      title="Delete Document"
+                                      className="px-2 py-1.5 bg-black/10 hover:bg-red-500 hover:text-white transition-colors"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 ))}
                             </div>
                           </div>
