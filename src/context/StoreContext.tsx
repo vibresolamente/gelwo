@@ -208,6 +208,13 @@ export interface PromoCodeRecord {
   createdAt: string;
 }
 
+export interface AdBannerRecord {
+  id: string;
+  title: string;
+  imageUrl: string;
+  createdAt: string;
+}
+
 export interface ProductReviewRecord {
   id: string;
   productId: string;
@@ -246,6 +253,9 @@ interface StoreContextValue {
   setIsCartDrawerOpen: (open: boolean) => void;
   promoCodes: PromoCodeRecord[];
   productReviews: ProductReviewRecord[];
+  adBanners: AdBannerRecord[];
+  addAdBanner: (title: string, imageUrl: string) => void;
+  deleteAdBanner: (id: string) => void;
   toggleWishlist: (productId: string) => void;
   toggleCompare: (productId: string) => void;
   clearCompare: () => void;
@@ -349,6 +359,7 @@ const SERVICE_CATEGORIES_KEY = "gelwo_service_categories_v1";
 const WISHLIST_KEY = "gelwo_wishlist_v1";
 const PROMOS_KEY = "gelwo_promo_codes_v1";
 const REVIEWS_KEY = "gelwo_product_reviews_v1";
+const AD_BANNERS_KEY = "gelwo_ad_banners_v1";
 
 const DEFAULT_PROMOS: PromoCodeRecord[] = [
   {
@@ -430,6 +441,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>(DEFAULT_PROMOS);
   const [productReviews, setProductReviews] = useState<ProductReviewRecord[]>([]);
+  const [adBanners, setAdBanners] = useState<AdBannerRecord[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -460,6 +472,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       load(WISHLIST_KEY, setWishlistIds);
       load(PROMOS_KEY, setPromoCodes);
       load(REVIEWS_KEY, setProductReviews);
+      load(AD_BANNERS_KEY, setAdBanners);
     } catch {
       // ignore storage errors
     } finally {
@@ -571,6 +584,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
+        if (Array.isArray(d.deliveryNotes) && d.deliveryNotes.length > 0) {
+          setDeliveryNotes(
+            d.deliveryNotes.map((dn: Record<string, unknown>) => ({
+              id: String(dn.id),
+              noteRef: String(dn.note_ref),
+              docType: (dn.doc_type as DeliveryNoteRecord["docType"]) || "DELIVERY_NOTE",
+              customerId: String(dn.customer_id || ""),
+              customerName: String(dn.customer_name || ""),
+              orderRef: dn.order_ref ? String(dn.order_ref) : undefined,
+              fileName: String(dn.file_name || "document"),
+              fileDataUrl: String(dn.file_data_url || ""),
+              notes: dn.notes ? String(dn.notes) : undefined,
+              uploadedAt: String(dn.uploaded_at || new Date().toISOString()),
+            }))
+          );
+        }
+        if (Array.isArray(d.adBanners) && d.adBanners.length > 0) {
+          setAdBanners(
+            d.adBanners.map((b: Record<string, unknown>) => ({
+              id: String(b.id),
+              title: String(b.title),
+              imageUrl: String(b.image_url),
+              createdAt: String(b.created_at),
+            }))
+          );
+        }
         if (Array.isArray(d.productReviews) && d.productReviews.length > 0) {
           setProductReviews(
             d.productReviews.map((r: Record<string, unknown>) => ({
@@ -617,6 +656,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlistIds));
       localStorage.setItem(PROMOS_KEY, JSON.stringify(promoCodes));
       localStorage.setItem(REVIEWS_KEY, JSON.stringify(productReviews));
+      localStorage.setItem(AD_BANNERS_KEY, JSON.stringify(adBanners));
     } catch {
       // ignore storage quota errors
     }
@@ -643,6 +683,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     wishlistIds,
     promoCodes,
     productReviews,
+    adBanners,
     hydrated,
   ]);
 
@@ -773,15 +814,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     revisedTotalKES?: number
   ) => {
     setOrders((prev) =>
-      prev.map((o) =>
-        o.orderRef === orderRef
-          ? {
-              ...o,
-              status,
-              totalKES: revisedTotalKES !== undefined ? revisedTotalKES : o.totalKES,
-            }
-          : o
-      )
+      prev.map((o) => {
+        if (o.orderRef !== orderRef) return o;
+        const updated = {
+          ...o,
+          status,
+          totalKES: revisedTotalKES !== undefined ? revisedTotalKES : o.totalKES,
+        };
+        syncToSupabase("upsert", "orders", {
+          record: {
+            order_ref: updated.orderRef,
+            customer_id: updated.customerId || null,
+            customer_type: updated.customerType,
+            full_name: updated.fullName,
+            phone: updated.phone,
+            email: updated.email,
+            organisation: updated.organisation || null,
+            county: updated.county,
+            town: updated.town,
+            estate: updated.estate,
+            street: updated.street,
+            fulfilment_method: updated.fulfilmentMethod,
+            payment_preference: updated.paymentPreference,
+            items: updated.items,
+            subtotal_kes: updated.subtotalKES,
+            delivery_fee_kes: updated.deliveryFeeKES,
+            total_kes: updated.totalKES,
+            status: updated.status,
+            tracking: updated.tracking || null,
+          },
+        });
+        return updated;
+      })
     );
     addAudit(staff, `Updated order status to "${status}"`, orderRef);
   };
@@ -790,12 +854,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     orderRef: string,
     tracking: Omit<OrderTracking, "updatedAt">
   ) => {
-    const updated: OrderTracking = {
+    const updatedTracking: OrderTracking = {
       ...tracking,
       updatedAt: new Date().toISOString(),
     };
     setOrders((prev) =>
-      prev.map((o) => (o.orderRef === orderRef ? { ...o, tracking: updated } : o))
+      prev.map((o) => {
+        if (o.orderRef !== orderRef) return o;
+        const updated = { ...o, tracking: updatedTracking };
+        syncToSupabase("upsert", "orders", {
+          record: {
+            order_ref: updated.orderRef,
+            customer_id: updated.customerId || null,
+            customer_type: updated.customerType,
+            full_name: updated.fullName,
+            phone: updated.phone,
+            email: updated.email,
+            organisation: updated.organisation || null,
+            county: updated.county,
+            town: updated.town,
+            estate: updated.estate,
+            street: updated.street,
+            fulfilment_method: updated.fulfilmentMethod,
+            payment_preference: updated.paymentPreference,
+            items: updated.items,
+            subtotal_kes: updated.subtotalKES,
+            delivery_fee_kes: updated.deliveryFeeKES,
+            total_kes: updated.totalKES,
+            status: updated.status,
+            tracking: updatedTracking,
+          },
+        });
+        return updated;
+      })
     );
     addAudit("Admin", `Updated live map tracking: ${tracking.label}`, orderRef);
   };
@@ -976,7 +1067,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       uploadedAt: new Date().toISOString(),
     };
     setDeliveryNotes((prev) => [newNote, ...prev]);
-    addAudit("Admin", `Sent delivery note to ${note.customerName}`, newNote.noteRef);
+    syncToSupabase("upsert", "delivery_notes", {
+      record: {
+        id: newNote.id,
+        note_ref: newNote.noteRef,
+        doc_type: newNote.docType,
+        customer_id: newNote.customerId,
+        customer_name: newNote.customerName,
+        order_ref: newNote.orderRef || null,
+        file_name: newNote.fileName,
+        file_data_url: newNote.fileDataUrl,
+        notes: newNote.notes || null,
+      },
+    });
+    addAudit("Admin", `Sent ${newNote.docType} to ${note.customerName}`, newNote.noteRef);
     return newNote;
   };
 
@@ -1296,6 +1400,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const addAdBanner = (title: string, imageUrl: string) => {
+    const banner: AdBannerRecord = {
+      id: `ad-${Date.now()}`,
+      title,
+      imageUrl,
+      createdAt: new Date().toISOString(),
+    };
+    setAdBanners((prev) => [banner, ...prev]);
+    syncToSupabase("upsert", "ad_banners", {
+      record: { id: banner.id, title: banner.title, image_url: banner.imageUrl },
+    });
+    addAudit("Admin", `Published Home ad banner "${title}"`, banner.id);
+  };
+
+  const deleteAdBanner = (id: string) => {
+    setAdBanners((prev) => prev.filter((b) => b.id !== id));
+    syncToSupabase("delete", "ad_banners", { matchColumn: "id", matchValue: id });
+  };
+
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const cartSubtotalKES = cart.reduce(
     (acc, item) => acc + item.unitPriceKES * item.quantity,
@@ -1332,6 +1455,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setIsCartDrawerOpen,
         promoCodes,
         productReviews,
+        adBanners,
+        addAdBanner,
+        deleteAdBanner,
         toggleWishlist,
         toggleCompare,
         clearCompare,

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useStore } from "@/context/StoreContext";
 import {
   ArrowRight,
   ShieldCheck,
@@ -53,8 +54,46 @@ const SERVICE_ICONS: Record<ServiceHighlight["iconName"], React.ElementType> = {
 };
 
 export function HeroSection() {
+  const { adBanners } = useStore();
+  const [slideIndex, setSlideIndex] = useState(0);
+
+  useEffect(() => {
+    if (adBanners.length <= 1) return;
+    const timer = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % adBanners.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [adBanners.length]);
+
   return (
     <section className="relative overflow-hidden bg-brand-navy text-white">
+      {/* Left-to-Right Sliding Advertisement Background */}
+      {adBanners.length > 0 && (
+        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+          <div
+            className="flex h-full transition-transform duration-1000 ease-in-out"
+            style={{
+              width: `${adBanners.length * 100}%`,
+              transform: `translateX(-${(slideIndex * 100) / adBanners.length}%)`,
+            }}
+          >
+            {adBanners.map((ad) => (
+              <div
+                key={ad.id}
+                className="h-full shrink-0 relative"
+                style={{ width: `${100 / adBanners.length}%` }}
+              >
+                <img
+                  src={ad.imageUrl}
+                  alt={ad.title}
+                  className="w-full h-full object-cover opacity-30"
+                />
+              </div>
+            ))}
+          </div>
+          <div className="absolute inset-0 bg-brand-navy/65" />
+        </div>
+      )}
       {/* Decorative gradient orbs & grid */}
       <div
         className="absolute inset-0 bg-grid-pattern opacity-35 pointer-events-none"

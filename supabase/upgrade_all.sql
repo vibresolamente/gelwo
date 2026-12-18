@@ -203,6 +203,13 @@ create table if not exists product_reviews (
   created_at timestamptz default now()
 );
 
+create table if not exists ad_banners (
+  id text primary key,
+  title text not null,
+  image_url text not null,
+  created_at timestamptz default now()
+);
+
 -- 8. Storage Buckets for Product/Service Pictures & Customer Documents
 insert into storage.buckets (id, name, public)
 values ('product-media', 'product-media', true)

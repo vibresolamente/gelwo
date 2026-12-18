@@ -678,18 +678,55 @@ export default function CustomerPortalPage() {
                           </div>
                         </div>
 
-                        {/* Live Map Order Tracking (Updated by Admin) */}
+                        {/* Live Map Order Tracking with Route Line (Origin -> Current -> Destination) */}
                         {ord.tracking && (
-                          <div className="mt-3 pt-3 border-t border-slate-200 space-y-2">
+                          <div className="mt-3 pt-3 border-t border-slate-200 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <span className="inline-flex items-center gap-1.5 font-bold text-brand-navy">
                                 <Navigation className="w-3.5 h-3.5 text-brand-emerald" />
                                 Live Order Tracking: {ord.tracking.label}
                               </span>
-                              <span className="font-mono text-[11px] text-slate-500">
-                                {ord.tracking.lat.toFixed(6)}, {ord.tracking.lng.toFixed(6)}
-                              </span>
+                              <a
+                                href={`https://www.google.com/maps/dir/?api=1&origin=0.268965,34.750483&destination=${encodeURIComponent(
+                                  `${ord.street}, ${ord.estate}, ${ord.town}, ${ord.county}`
+                                )}&waypoints=${ord.tracking.lat},${ord.tracking.lng}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] font-bold text-brand-azure hover:underline"
+                              >
+                                Open Live Route in Google Maps →
+                              </a>
                             </div>
+
+                            {/* Visual Route Path Line */}
+                            <div className="p-3 rounded-xl bg-white border border-slate-200">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+                                <div className="flex items-center gap-2">
+                                  <span className="w-3 h-3 rounded-full bg-brand-violet shrink-0" />
+                                  <div>
+                                    <div className="font-bold text-brand-navy">Origin</div>
+                                    <div className="text-slate-500">GELWO Kakamega Hub</div>
+                                  </div>
+                                </div>
+                                <div className="hidden sm:block flex-1 h-1 mx-2 rounded-full bg-gradient-to-r from-brand-violet via-brand-emerald to-brand-azure" />
+                                <div className="flex items-center gap-2">
+                                  <span className="w-3.5 h-3.5 rounded-full bg-brand-emerald ring-4 ring-emerald-100 shrink-0" />
+                                  <div>
+                                    <div className="font-bold text-emerald-700">Current Location</div>
+                                    <div className="text-slate-600">{ord.tracking.label}</div>
+                                  </div>
+                                </div>
+                                <div className="hidden sm:block flex-1 h-1 mx-2 rounded-full bg-slate-200" />
+                                <div className="flex items-center gap-2">
+                                  <span className="w-3 h-3 rounded-full bg-brand-azure shrink-0" />
+                                  <div>
+                                    <div className="font-bold text-brand-navy">Destination</div>
+                                    <div className="text-slate-500">{ord.town}, {ord.county}</div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
                             {ord.tracking.note && (
                               <p className="text-xs text-slate-600">
                                 Update Note: {ord.tracking.note}
@@ -878,7 +915,11 @@ export default function CustomerPortalPage() {
                   <h2 className="font-display font-bold text-lg text-brand-navy">
                     Receipts, Invoices &amp; Delivery Notes From Admin
                   </h2>
-                  {deliveryNotes.filter((n) => n.customerId === customer.id).length === 0 ? (
+                  {deliveryNotes.filter(
+                    (n) =>
+                      n.customerId === customer.id ||
+                      n.customerName.toLowerCase() === customer.fullName.toLowerCase()
+                  ).length === 0 ? (
                     <p className="text-sm text-slate-600">
                       No documents uploaded for your account yet. When Admin
                       sends an Invoice, Receipt or Delivery Note to your
@@ -887,7 +928,11 @@ export default function CustomerPortalPage() {
                   ) : (
                     <div className="space-y-3">
                       {deliveryNotes
-                        .filter((n) => n.customerId === customer.id)
+                        .filter(
+                          (n) =>
+                            n.customerId === customer.id ||
+                            n.customerName.toLowerCase() === customer.fullName.toLowerCase()
+                        )
                         .map((dn) => (
                           <div
                             key={dn.id}

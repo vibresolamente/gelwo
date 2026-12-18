@@ -102,6 +102,9 @@ export default function AdminPortalPage() {
     addPromoCode,
     togglePromoCode,
     deletePromoCode,
+    adBanners,
+    addAdBanner,
+    deleteAdBanner,
   } = useStore();
 
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
@@ -185,6 +188,9 @@ export default function AdminPortalPage() {
   const [promoCodeInput, setPromoCodeInput] = useState("");
   const [promoTypeInput, setPromoTypeInput] = useState<"KES" | "PERCENT">("KES");
   const [promoValueInput, setPromoValueInput] = useState("500");
+  const [adTitle, setAdTitle] = useState("");
+  const [adImg, setAdImg] = useState("");
+  const [uploadingAdImg, setUploadingAdImg] = useState(false);
 
   useEffect(() => {
     if (!isAdminAuthed) return;
@@ -569,6 +575,75 @@ export default function AdminPortalPage() {
                 ))}
               </div>
             </div>
+
+            {/* Home Page Media Advertisement Banners */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+              <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                <Upload className="w-4 h-4 text-brand-azure" />
+                Home Page Media Advertisement Pictures ({adBanners.length})
+              </div>
+              <p className="text-xs text-slate-600">
+                Upload advertisement images here — they appear on the Home page
+                Hero background transitioning smoothly from left to right.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!adImg) return;
+                  addAdBanner(adTitle || "GELWO Featured Offer", adImg);
+                  setAdTitle("");
+                  setAdImg("");
+                }}
+                className="flex flex-wrap items-center gap-2.5"
+              >
+                <input
+                  required
+                  value={adTitle}
+                  onChange={(e) => setAdTitle(e.target.value)}
+                  placeholder="Advertisement Title"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+                <input
+                  required
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setUploadingAdImg(true);
+                    setAdImg(await uploadToStorage(f, "product-media", "ads"));
+                    setUploadingAdImg(false);
+                  }}
+                  className="text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={uploadingAdImg || !adImg}
+                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {uploadingAdImg ? "Uploading..." : "+ Publish Ad Banner"}
+                </button>
+              </form>
+              {adBanners.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {adBanners.map((b) => (
+                    <div key={b.id} className="rounded-xl border border-slate-200 overflow-hidden bg-brand-cloud text-xs">
+                      <img src={b.imageUrl} alt={b.title} className="w-full h-24 object-cover" />
+                      <div className="p-2 flex items-center justify-between gap-1">
+                        <span className="truncate font-semibold">{b.title}</span>
+                        <button
+                          type="button"
+                          onClick={() => deleteAdBanner(b.id)}
+                          className="text-brand-red font-bold"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -784,13 +859,38 @@ export default function AdminPortalPage() {
                           Send Delivery Note
                         </button>
                       </div>
-                      {deliveryNotes.filter((n) => n.customerId === selectedCustomer.id).length > 0 && (
-                        <div className="text-[11px] text-slate-500">
-                          Sent Delivery Notes:{" "}
+                      {deliveryNotes.filter(
+                        (n) =>
+                          n.customerId === selectedCustomer.id ||
+                          n.customerName.toLowerCase() === selectedCustomer.fullName.toLowerCase()
+                      ).length > 0 && (
+                        <div className="pt-2 space-y-1.5">
+                          <div className="text-[11px] font-bold text-slate-600">
+                            Sent Documents (Downloadable):
+                          </div>
                           {deliveryNotes
-                            .filter((n) => n.customerId === selectedCustomer.id)
-                            .map((n) => `${n.noteRef} (${n.fileName})`)
-                            .join(", ")}
+                            .filter(
+                              (n) =>
+                                n.customerId === selectedCustomer.id ||
+                                n.customerName.toLowerCase() === selectedCustomer.fullName.toLowerCase()
+                            )
+                            .map((n) => (
+                              <div
+                                key={n.id}
+                                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-brand-cloud border border-slate-200 text-[11px]"
+                              >
+                                <span>
+                                  <strong>{n.docType}</strong> {n.noteRef} — {n.fileName}
+                                </span>
+                                <a
+                                  href={n.fileDataUrl}
+                                  download={n.fileName}
+                                  className="px-2.5 py-1 rounded-md bg-brand-navy text-white font-semibold"
+                                >
+                                  Download
+                                </a>
+                              </div>
+                            ))}
                         </div>
                       )}
                     </form>
@@ -1645,6 +1745,75 @@ export default function AdminPortalPage() {
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* Home Page Media Advertisement Banners */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+              <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                <Upload className="w-4 h-4 text-brand-azure" />
+                Home Page Media Advertisement Pictures ({adBanners.length})
+              </div>
+              <p className="text-xs text-slate-600">
+                Upload advertisement images here — they appear on the Home page
+                Hero background transitioning smoothly from left to right.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!adImg) return;
+                  addAdBanner(adTitle || "GELWO Featured Offer", adImg);
+                  setAdTitle("");
+                  setAdImg("");
+                }}
+                className="flex flex-wrap items-center gap-2.5"
+              >
+                <input
+                  required
+                  value={adTitle}
+                  onChange={(e) => setAdTitle(e.target.value)}
+                  placeholder="Advertisement Title"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+                <input
+                  required
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setUploadingAdImg(true);
+                    setAdImg(await uploadToStorage(f, "product-media", "ads"));
+                    setUploadingAdImg(false);
+                  }}
+                  className="text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={uploadingAdImg || !adImg}
+                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {uploadingAdImg ? "Uploading..." : "+ Publish Ad Banner"}
+                </button>
+              </form>
+              {adBanners.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {adBanners.map((b) => (
+                    <div key={b.id} className="rounded-xl border border-slate-200 overflow-hidden bg-brand-cloud text-xs">
+                      <img src={b.imageUrl} alt={b.title} className="w-full h-24 object-cover" />
+                      <div className="p-2 flex items-center justify-between gap-1">
+                        <span className="truncate font-semibold">{b.title}</span>
+                        <button
+                          type="button"
+                          onClick={() => deleteAdBanner(b.id)}
+                          className="text-brand-red font-bold"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
