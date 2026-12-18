@@ -120,7 +120,7 @@ create table if not exists quotations (
   quoted_amount_kes numeric,
   quotation_file_name text,
   quotation_file_url text,
-  status text not null default 'Pending Supplier Review',
+  status text not null default 'Pending Admin Review',
   created_at timestamptz default now()
 );
 alter table quotations add column if not exists quotation_file_name text;
@@ -228,6 +228,18 @@ create table if not exists ad_banners (
   id text primary key,
   title text not null,
   image_url text not null,
+  created_at timestamptz default now()
+);
+
+create table if not exists return_requests (
+  return_ref text primary key,
+  customer_id text,
+  customer_email text,
+  order_ref text not null,
+  product_name text not null,
+  reason text not null,
+  description text not null,
+  status text not null default 'Under Review',
   created_at timestamptz default now()
 );
 

@@ -18,6 +18,7 @@ const ALLOWED_TABLES = new Set([
   "promo_codes",
   "product_reviews",
   "ad_banners",
+  "return_requests",
 ]);
 
 export async function GET() {
@@ -43,6 +44,7 @@ export async function GET() {
       promoCodes,
       productReviews,
       adBanners,
+      returnRequests,
     ] = await Promise.all([
       supabaseAdmin.from("customers").select("*"),
       supabaseAdmin.from("product_categories").select("*").order("sort_order"),
@@ -60,6 +62,7 @@ export async function GET() {
       supabaseAdmin.from("promo_codes").select("*").order("created_at", { ascending: false }),
       supabaseAdmin.from("product_reviews").select("*").order("created_at", { ascending: false }),
       supabaseAdmin.from("ad_banners").select("*").order("created_at", { ascending: false }),
+      supabaseAdmin.from("return_requests").select("*").order("created_at", { ascending: false }),
     ]);
 
     return NextResponse.json({
@@ -81,6 +84,7 @@ export async function GET() {
         promoCodes: promoCodes.data || [],
         productReviews: productReviews.data || [],
         adBanners: adBanners.data || [],
+        returnRequests: returnRequests.data || [],
       },
     });
   } catch (err) {

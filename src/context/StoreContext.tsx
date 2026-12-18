@@ -78,7 +78,7 @@ export interface SubmittedQuote {
   quotedAmountKES?: number;
   quotationFileName?: string;
   quotationFileUrl?: string;
-  status: "Pending Supplier Review" | "Quoted - Awaiting Customer" | "Accepted" | "Declined";
+  status: "Pending Admin Review" | "Quoted - Awaiting Customer" | "Accepted" | "Declined";
 }
 
 export type ServiceRequestStatus =
@@ -145,6 +145,8 @@ export interface SavedAddress {
 export interface ReturnRequest {
   returnRef: string;
   createdAt: string;
+  customerId?: string;
+  customerEmail?: string;
   orderRef: string;
   productName: string;
   reason: string;
@@ -649,7 +651,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               quotedAmountKES: q.quoted_amount_kes ? Number(q.quoted_amount_kes) : undefined,
               quotationFileName: q.quotation_file_name ? String(q.quotation_file_name) : undefined,
               quotationFileUrl: q.quotation_file_url ? String(q.quotation_file_url) : undefined,
-              status: (q.status as SubmittedQuote["status"]) || "Pending Supplier Review",
+              status: (q.status as SubmittedQuote["status"]) || "Pending Admin Review",
+            }))
+          );
+        }
+        if (Array.isArray(d.returnRequests) && d.returnRequests.length > 0) {
+          setReturnRequests(
+            d.returnRequests.map((r: Record<string, unknown>) => ({
+              returnRef: String(r.return_ref),
+              createdAt: String(r.created_at),
+              customerId: r.customer_id ? String(r.customer_id) : undefined,
+              customerEmail: r.customer_email ? String(r.customer_email) : undefined,
+              orderRef: String(r.order_ref),
+              productName: String(r.product_name),
+              reason: String(r.reason),
+              description: String(r.description),
+              status: (r.status as ReturnRequest["status"]) || "Under Review",
             }))
           );
         }
@@ -1017,7 +1034,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       customerId: quoteData.customerId || matchedCustomer?.id,
       quoteRef: `GLW-QT-${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toISOString(),
-      status: "Pending Supplier Review",
+      status: "Pending Admin Review",
     };
     setQuotes((prev) => [newQuote, ...prev]);
     syncToSupabase("upsert", "quotations", {
@@ -1296,11 +1313,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   ): ReturnRequest => {
     const newRet: ReturnRequest = {
       ...ret,
+      customerId: ret.customerId || customer?.id,
+      customerEmail: ret.customerEmail || customer?.email,
       returnRef: `GLW-RET-${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toISOString(),
       status: "Under Review",
     };
     setReturnRequests((prev) => [newRet, ...prev]);
+    syncToSupabase("upsert", "return_requests", {
+      record: {
+        return_ref: newRet.returnRef,
+        customer_id: newRet.customerId || null,
+        customer_email: newRet.customerEmail || null,
+        order_ref: newRet.orderRef,
+        product_name: newRet.productName,
+        reason: newRet.reason,
+        description: newRet.description,
+        status: newRet.status,
+      },
+    });
     return newRet;
   };
 
@@ -1309,7 +1340,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     status: ReturnRequest["status"]
   ) => {
     setReturnRequests((prev) =>
-      prev.map((r) => (r.returnRef === returnRef ? { ...r, status } : r))
+      prev.map((r) => {
+        if (r.returnRef !== returnRef) return r;
+        syncToSupabase("upsert", "return_requests", {
+          record: { return_ref: r.returnRef, status },
+        });
+        return { ...r, status };
+      })
     );
     addAudit("Admin", `Updated return status to "${status}"`, returnRef);
   };

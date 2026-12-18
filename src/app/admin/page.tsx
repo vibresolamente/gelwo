@@ -419,8 +419,10 @@ export default function AdminPortalPage() {
   );
   const custQuotes = quotes.filter((q) => custMatches(q.customerId, q.email));
   const custEnquiries = enquiries.filter((e) => custMatches(undefined, e.email));
-  const custReturns = returnRequests.filter((r) =>
-    custOrders.some((o) => o.orderRef === r.orderRef)
+  const custReturns = returnRequests.filter(
+    (r) =>
+      custMatches(r.customerId, r.customerEmail) ||
+      custOrders.some((o) => o.orderRef === r.orderRef)
   );
 
   return (
@@ -1042,6 +1044,29 @@ export default function AdminPortalPage() {
                                 </select>
                               </div>
 
+                              {/* Ordered Items Breakdown */}
+                              <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-1 text-xs">
+                                <div className="font-bold text-brand-navy">
+                                  Items Ordered ({ord.items.length}):
+                                </div>
+                                {ord.items.map((item) => (
+                                  <div
+                                    key={item.productId}
+                                    className="flex justify-between text-slate-700"
+                                  >
+                                    <span>
+                                      {item.quantity} × {item.name}{" "}
+                                      <span className="font-mono text-[10px] text-slate-400">
+                                        ({item.sku})
+                                      </span>
+                                    </span>
+                                    <span className="font-semibold">
+                                      {formatKES(item.unitPriceKES * item.quantity)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+
                               {/* Permanently Fixed Customer Delivery Point */}
                               <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1176,6 +1201,10 @@ export default function AdminPortalPage() {
                                 {s.requestRef}
                               </strong>{" "}
                               — {s.serviceTitle} ({s.siteLocation})
+                              <div className="text-[11px] text-slate-700 mt-1">
+                                <strong>Scope Requested:</strong> {s.scopeDescription} •{" "}
+                                <strong>Preferred Date:</strong> {s.preferredDate}
+                              </div>
                               {s.siteLat !== undefined && s.siteLng !== undefined && (
                                 <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                                   Pinned Site GPS: {s.siteLat.toFixed(6)}, {s.siteLng.toFixed(6)}
@@ -1317,43 +1346,50 @@ export default function AdminPortalPage() {
                   </div>
 
                   {/* 4. Customer's Contact Enquiries & Return Requests */}
-                  {(custEnquiries.length > 0 || custReturns.length > 0) && (
-                    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
-                      <h4 className="font-display font-bold text-base text-brand-navy">
-                        Contact Enquiries &amp; Return Requests
-                      </h4>
-                      {custEnquiries.map((e) => (
-                        <div key={e.enquiryRef} className="p-3 rounded-xl bg-brand-cloud text-xs">
-                          <strong>{e.enquiryRef}</strong> ({e.type}) — {e.subject}: {e.details}
-                        </div>
-                      ))}
-                      {custReturns.map((r) => (
-                        <div
-                          key={r.returnRef}
-                          className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div>
-                            <strong className="text-brand-red">{r.returnRef}</strong> ({r.orderRef}) — {r.productName}: {r.reason}
-                          </div>
-                          <select
-                            value={r.status}
-                            onChange={(e) =>
-                              updateReturnStatus(
-                                r.returnRef,
-                                e.target.value as typeof r.status
-                              )
-                            }
-                            className="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs font-semibold"
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
+                    <h4 className="font-display font-bold text-base text-brand-navy">
+                      Return Requests ({custReturns.length}) &amp; Contact Enquiries ({custEnquiries.length})
+                    </h4>
+                    {custReturns.length === 0 && custEnquiries.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No return requests or contact enquiries for this customer yet.
+                      </p>
+                    ) : (
+                      <>
+                        {custReturns.map((r) => (
+                          <div
+                            key={r.returnRef}
+                            className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs flex flex-wrap items-center justify-between gap-2"
                           >
-                            <option value="Under Review">Under Review</option>
-                            <option value="Approved">Approved</option>
-                            <option value="Rejected">Rejected</option>
-                            <option value="Refunded">Refunded</option>
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                            <div>
+                              <strong className="text-brand-red">{r.returnRef}</strong> ({r.orderRef}) — {r.productName}: {r.reason}
+                              <div className="text-[11px] text-slate-600 mt-0.5">{r.description}</div>
+                            </div>
+                            <select
+                              value={r.status}
+                              onChange={(e) =>
+                                updateReturnStatus(
+                                  r.returnRef,
+                                  e.target.value as typeof r.status
+                                )
+                              }
+                              className="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs font-semibold"
+                            >
+                              <option value="Under Review">Under Review</option>
+                              <option value="Approved">Approved</option>
+                              <option value="Rejected">Rejected</option>
+                              <option value="Refunded">Refunded</option>
+                            </select>
+                          </div>
+                        ))}
+                        {custEnquiries.map((e) => (
+                          <div key={e.enquiryRef} className="p-3 rounded-xl bg-brand-cloud text-xs">
+                            <strong>{e.enquiryRef}</strong> ({e.type}) — {e.subject}: {e.details}
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
 
                   {/* 5. Upload & Send Invoice / Receipt / Delivery Note */}
                   <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
