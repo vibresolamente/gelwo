@@ -1,5 +1,10 @@
 import { COMPANY, formatKES } from "@/data/company";
-import { CustomerProfile, SubmittedOrder } from "@/context/StoreContext";
+import {
+  CustomerProfile,
+  SubmittedOrder,
+  SubmittedQuote,
+  SubmittedServiceRequest,
+} from "@/context/StoreContext";
 
 const INLINE_GELWO_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 200" width="64" height="64" fill="none">
   <g fill="#1D4ED8" opacity="0.85">
@@ -138,18 +143,105 @@ export function downloadOrderReceiptOrInvoice(
   triggerHtmlDownload(html, `GELWO-${docType}-${order.orderRef}.html`);
 }
 
+export function downloadServiceReceiptOrInvoice(
+  srv: SubmittedServiceRequest,
+  docType: "RECEIPT" | "INVOICE" | "DELIVERY_NOTE"
+) {
+  const label = docType === "DELIVERY_NOTE" ? "SERVICE DELIVERY NOTE" : `SERVICE ${docType}`;
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GELWO ${label} - ${srv.requestRef}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #17152B; margin: 32px; background: #fff; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #7C3AED; padding-bottom: 18px; }
+    .brand { display: flex; gap: 14px; align-items: center; }
+    .badge { display: inline-block; background: #087CFF; color: #fff; padding: 5px 12px; border-radius: 6px; font-weight: bold; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0; font-size: 13px; }
+    .box { background: #F7F9FC; padding: 14px; border-radius: 8px; border: 1px solid #e2e8f0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+    th { background: #17152B; color: #fff; padding: 10px; text-align: left; }
+    .footer { margin-top: 32px; font-size: 11px; color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      ${INLINE_GELWO_LOGO_SVG}
+      <div>
+        <h2 style="margin:0;color:#17152B;">${COMPANY.name}</h2>
+        <div style="font-size:11px;color:#7C3AED;font-weight:bold;">${COMPANY.tagline}</div>
+        <div style="font-size:11px;color:#475569;margin-top:4px;">${COMPANY.contact.physicalAddress}</div>
+        <div style="font-size:11px;color:#475569;">GPS: ${COMPANY.contact.gps.display} • ${COMPANY.contact.postalAddress}</div>
+        <div style="font-size:11px;color:#475569;">Tel: ${COMPANY.contact.primaryPhone} / ${COMPANY.contact.secondaryPhone} • ${COMPANY.contact.email}</div>
+      </div>
+    </div>
+    <div style="text-align:right;font-size:12px;">
+      <div class="badge">${label}</div>
+      <p style="margin:8px 0 2px;"><strong>Service Ref:</strong> ${srv.requestRef}</p>
+      <p style="margin:2px 0;"><strong>Date:</strong> ${new Date(srv.createdAt).toLocaleString()}</p>
+      <p style="margin:2px 0;"><strong>Status:</strong> ${srv.status}</p>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="box">
+      <strong>Client / Organisation:</strong><br/>
+      ${srv.customerOrOrg}<br/>
+      Contact: ${srv.contactPerson}<br/>
+      Tel: ${srv.phone} • ${srv.email}
+    </div>
+    <div class="box">
+      <strong>Site &amp; Payment Terms:</strong><br/>
+      Location: ${srv.siteLocation}<br/>
+      ${srv.siteLat && srv.siteLng ? `GPS: ${srv.siteLat.toFixed(6)}, ${srv.siteLng.toFixed(6)}<br/>` : ""}
+      Preferred Date: ${srv.preferredDate}<br/>
+      Payment: Cash on Completion / KCB Acc 1335480404
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Service Division</th>
+        <th>Scope of Work &amp; Technical Requirements</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="padding:12px;border-bottom:1px solid #e2e8f0;font-weight:bold;">${srv.serviceTitle}</td>
+        <td style="padding:12px;border-bottom:1px solid #e2e8f0;">${srv.scopeDescription}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="footer">
+    Approved &amp; system-generated ${label.toLowerCase()} by ${COMPANY.name} • Currency: Kenyan Shillings (KES) • Bank: KCB Acc 1335480404
+  </div>
+</body>
+</html>`;
+
+  triggerHtmlDownload(html, `GELWO-SERVICE-${docType}-${srv.requestRef}.html`);
+}
+
 export function downloadBlankQuotationForm(
   customer: CustomerProfile,
-  quoteRef?: string
+  quoteRef?: string,
+  quote?: SubmittedQuote
 ) {
-  const ref = quoteRef || `GLW-QT-${Math.floor(100000 + Math.random() * 900000)}`;
+  const ref = quote?.quoteRef || quoteRef || `GLW-QT-${Math.floor(100000 + Math.random() * 900000)}`;
   const blankRows = Array.from({ length: 6 })
     .map(
       (_, i) => `
       <tr>
         <td style="padding:12px;border:1px solid #cbd5e1;text-align:center;">${i + 1}</td>
-        <td style="padding:12px;border:1px solid #cbd5e1;"></td>
-        <td style="padding:12px;border:1px solid #cbd5e1;text-align:center;"></td>
+        <td style="padding:12px;border:1px solid #cbd5e1;">${
+          i === 0 && quote ? `${quote.productsRequested} — ${quote.specifications}` : ""
+        }</td>
+        <td style="padding:12px;border:1px solid #cbd5e1;text-align:center;">${
+          i === 0 && quote ? quote.quantities : ""
+        }</td>
         <td style="padding:12px;border:1px solid #cbd5e1;text-align:right;"></td>
         <td style="padding:12px;border:1px solid #cbd5e1;text-align:right;"></td>
       </tr>`

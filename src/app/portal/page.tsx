@@ -26,7 +26,10 @@ import {
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatKES } from "@/data/company";
-import { downloadOrderReceiptOrInvoice } from "@/utils/receiptGenerator";
+import {
+  downloadOrderReceiptOrInvoice,
+  downloadServiceReceiptOrInvoice,
+} from "@/utils/receiptGenerator";
 
 type AuthMode = "login" | "register" | "recover";
 type PortalTab =
@@ -64,10 +67,17 @@ export default function CustomerPortalPage() {
     submitSupportTicket,
     sendCustomerMessage,
     updateOrderStatus,
+    submitQuote,
     acceptQuote,
   } = useStore();
   const [mpesaNotice, setMpesaNotice] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState("");
+  const [qProducts, setQProducts] = useState("");
+  const [qQty, setQQty] = useState("");
+  const [qSpecs, setQSpecs] = useState("");
+  const [qLoc, setQLoc] = useState("Kakamega");
+  const [qDate, setQDate] = useState("");
+  const [qSentRef, setQSentRef] = useState<string | null>(null);
 
   // Auth states
   const [authMode, setAuthMode] = useState<AuthMode>("login");
@@ -799,14 +809,184 @@ export default function CustomerPortalPage() {
                     )}
                   </div>
                 )}
+
+                {/* Service Orders Inside Orders Tab */}
+                {serviceRequests.length > 0 && (
+                  <div className="pt-6 border-t border-slate-200 space-y-4">
+                    <h3 className="font-display font-bold text-base text-brand-navy">
+                      My Service Orders ({serviceRequests.length})
+                    </h3>
+                    {serviceRequests.map((srv) => (
+                      <div
+                        key={srv.requestRef}
+                        className="p-4 rounded-xl bg-brand-cloud border border-slate-200 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-sm text-brand-azure">
+                            {srv.requestRef} — {srv.serviceTitle}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                            {srv.status}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Site: {srv.siteLocation} • Date: {srv.preferredDate}
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          {srv.documentsApproved ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => downloadServiceReceiptOrInvoice(srv, "INVOICE")}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                Service Invoice
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => downloadServiceReceiptOrInvoice(srv, "RECEIPT")}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                Service Receipt
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => downloadServiceReceiptOrInvoice(srv, "DELIVERY_NOTE")}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-brand-navy text-xs font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                Service Delivery Note
+                              </button>
+                            </>
+                          ) : (
+                            <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-semibold">
+                              Service Invoice / Receipt / Delivery Note awaiting Admin approval
+                            </span>
+                          )}
+                        </div>
+
+                        {deliveryNotes.filter((dn) => dn.orderRef === srv.requestRef).length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
+                            {deliveryNotes
+                              .filter((dn) => dn.orderRef === srv.requestRef)
+                              .map((dn) => (
+                                <a
+                                  key={dn.id}
+                                  href={dn.fileDataUrl}
+                                  download={dn.fileName}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  {dn.docType}: {dn.fileName}
+                                </a>
+                              ))}
+                          </div>
+                        )}
+
+                        {srv.tracking && (
+                          <div className="pt-2 border-t border-slate-200 space-y-2">
+                            <div className="text-xs font-bold text-brand-navy flex items-center gap-1.5">
+                              <Navigation className="w-3.5 h-3.5 text-brand-emerald" />
+                              Technician Tracking: {srv.tracking.label}
+                            </div>
+                            <iframe
+                              title={`Service Tracking ${srv.requestRef}`}
+                              src={`https://maps.google.com/maps?q=${srv.tracking.lat},${srv.tracking.lng}&t=k&z=16&ie=UTF8&iwloc=&output=embed`}
+                              className="w-full h-40 rounded-xl border border-slate-200"
+                              loading="lazy"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
             {activeTab === "quotes" && (
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-5">
                 <h2 className="font-display font-bold text-lg text-brand-navy">
                   My Quotations
                 </h2>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const created = submitQuote({
+                      customerId: customer.id,
+                      customerOrOrg: customer.organisation || customer.fullName,
+                      contactPerson: customer.fullName,
+                      phone: customer.phone,
+                      email: customer.email,
+                      productsRequested: qProducts,
+                      quantities: qQty,
+                      specifications: qSpecs,
+                      deliveryLocation: qLoc,
+                      expectedDate: qDate || new Date().toISOString().slice(0, 10),
+                    });
+                    setQSentRef(created.quoteRef);
+                    setQProducts("");
+                    setQQty("");
+                    setQSpecs("");
+                  }}
+                  className="p-4 rounded-2xl bg-brand-cloud border border-slate-200 space-y-3"
+                >
+                  <div className="text-xs font-bold text-brand-violet">
+                    Send New Quotation Request (Linked to Your Account)
+                  </div>
+                  {qSentRef && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                      Quotation Request <strong>{qSentRef}</strong> sent to GELWO Admin!
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      required
+                      value={qProducts}
+                      onChange={(e) => setQProducts(e.target.value)}
+                      placeholder="Products / Services Needed"
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      required
+                      value={qQty}
+                      onChange={(e) => setQQty(e.target.value)}
+                      placeholder="Quantities (e.g. 5 units)"
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      required
+                      value={qLoc}
+                      onChange={(e) => setQLoc(e.target.value)}
+                      placeholder="Delivery Location"
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      required
+                      type="date"
+                      value={qDate}
+                      onChange={(e) => setQDate(e.target.value)}
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                  <textarea
+                    required
+                    rows={2}
+                    value={qSpecs}
+                    onChange={(e) => setQSpecs(e.target.value)}
+                    placeholder="Technical specifications & instructions..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                  >
+                    Submit Quotation Request
+                  </button>
+                </form>
                 {quotes.length === 0 ? (
                   <p className="text-sm text-slate-600">
                     No quotation requests yet.{" "}

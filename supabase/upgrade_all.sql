@@ -95,8 +95,14 @@ create table if not exists orders (
   total_kes numeric not null,
   status text not null default 'Awaiting supplier confirmation',
   tracking jsonb,
+  documents_approved boolean default false,
+  delivery_lat numeric,
+  delivery_lng numeric,
   created_at timestamptz default now()
 );
+alter table orders add column if not exists documents_approved boolean default false;
+alter table orders add column if not exists delivery_lat numeric;
+alter table orders add column if not exists delivery_lng numeric;
 
 create table if not exists quotations (
   quote_ref text primary key,
@@ -111,9 +117,13 @@ create table if not exists quotations (
   delivery_location text not null,
   expected_date text not null,
   quoted_amount_kes numeric,
+  quotation_file_name text,
+  quotation_file_url text,
   status text not null default 'Pending Supplier Review',
   created_at timestamptz default now()
 );
+alter table quotations add column if not exists quotation_file_name text;
+alter table quotations add column if not exists quotation_file_url text;
 
 create table if not exists service_requests (
   request_ref text primary key,
@@ -125,11 +135,19 @@ create table if not exists service_requests (
   phone text not null,
   email text not null,
   site_location text not null,
+  site_lat numeric,
+  site_lng numeric,
   preferred_date text not null,
   scope_description text not null,
   status text not null default 'Pending Technical Assessment',
+  tracking jsonb,
+  documents_approved boolean default false,
   created_at timestamptz default now()
 );
+alter table service_requests add column if not exists site_lat numeric;
+alter table service_requests add column if not exists site_lng numeric;
+alter table service_requests add column if not exists tracking jsonb;
+alter table service_requests add column if not exists documents_approved boolean default false;
 
 -- 6. Delivery Notes / Invoices / Receipts & Messages
 create table if not exists delivery_notes (

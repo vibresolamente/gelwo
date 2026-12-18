@@ -104,6 +104,8 @@ export interface SubmittedServiceRequest {
   preferredDate: string;
   scopeDescription: string;
   status: ServiceRequestStatus;
+  tracking?: OrderTracking;
+  documentsApproved?: boolean;
 }
 
 export interface SubmittedEnquiry {
@@ -301,6 +303,11 @@ interface StoreContextValue {
     requestRef: string,
     status: ServiceRequestStatus
   ) => void;
+  updateServiceRequestTracking: (
+    requestRef: string,
+    tracking: Omit<OrderTracking, "updatedAt">
+  ) => void;
+  approveServiceDocuments: (requestRef: string, approved: boolean) => void;
   submitEnquiry: (
     enqData: Omit<SubmittedEnquiry, "enquiryRef" | "createdAt" | "status">
   ) => SubmittedEnquiry;
@@ -532,6 +539,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               totalKES: Number(o.total_kes) || 0,
               status: o.status as OrderStatus,
               tracking: (o.tracking as OrderTracking) || undefined,
+              documentsApproved: Boolean(o.documents_approved),
+              deliveryLat: o.delivery_lat ? Number(o.delivery_lat) : undefined,
+              deliveryLng: o.delivery_lng ? Number(o.delivery_lng) : undefined,
             }))
           );
         }
@@ -609,7 +619,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               deliveryLocation: String(q.delivery_location),
               expectedDate: String(q.expected_date),
               quotedAmountKES: q.quoted_amount_kes ? Number(q.quoted_amount_kes) : undefined,
+              quotationFileName: q.quotation_file_name ? String(q.quotation_file_name) : undefined,
+              quotationFileUrl: q.quotation_file_url ? String(q.quotation_file_url) : undefined,
               status: (q.status as SubmittedQuote["status"]) || "Pending Supplier Review",
+            }))
+          );
+        }
+        if (Array.isArray(d.serviceRequests) && d.serviceRequests.length > 0) {
+          setServiceRequests(
+            d.serviceRequests.map((s: Record<string, unknown>) => ({
+              requestRef: String(s.request_ref),
+              createdAt: String(s.created_at),
+              customerId: s.customer_id ? String(s.customer_id) : undefined,
+              serviceSlug: String(s.service_slug),
+              serviceTitle: String(s.service_title),
+              customerOrOrg: String(s.customer_or_org),
+              contactPerson: String(s.contact_person),
+              phone: String(s.phone),
+              email: String(s.email),
+              siteLocation: String(s.site_location),
+              siteLat: s.site_lat ? Number(s.site_lat) : undefined,
+              siteLng: s.site_lng ? Number(s.site_lng) : undefined,
+              preferredDate: String(s.preferred_date),
+              scopeDescription: String(s.scope_description),
+              status: (s.status as ServiceRequestStatus) || "Pending Technical Assessment",
+              tracking: (s.tracking as OrderTracking) || undefined,
+              documentsApproved: Boolean(s.documents_approved),
+            }))
+          );
+        }
+        if (Array.isArray(d.customerMessages) && d.customerMessages.length > 0) {
+          setCustomerMessages(
+            d.customerMessages.map((m: Record<string, unknown>) => ({
+              id: String(m.id),
+              customerId: String(m.customer_id || ""),
+              customerName: String(m.customer_name || ""),
+              sender: (m.sender as "customer" | "admin") || "customer",
+              text: String(m.text || ""),
+              timestamp: String(m.timestamp || new Date().toISOString()),
             }))
           );
         }
@@ -830,6 +877,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         total_kes: newOrder.totalKES,
         status: newOrder.status,
         tracking: newOrder.tracking || null,
+        documents_approved: false,
+        delivery_lat: newOrder.deliveryLat ?? null,
+        delivery_lng: newOrder.deliveryLng ?? null,
       },
     });
     setCart([]);
@@ -957,27 +1007,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const respondToQuote = (quoteRef: string, quotedAmountKES: number) => {
     setQuotes((prev) =>
-      prev.map((q) =>
-        q.quoteRef === quoteRef
-          ? { ...q, quotedAmountKES, status: "Quoted - Awaiting Customer" }
-          : q
-      )
+      prev.map((q) => {
+        if (q.quoteRef !== quoteRef) return q;
+        const updated = { ...q, quotedAmountKES, status: "Quoted - Awaiting Customer" as const };
+        syncToSupabase("upsert", "quotations", {
+          record: {
+            quote_ref: updated.quoteRef,
+            quoted_amount_kes: updated.quotedAmountKES,
+            status: updated.status,
+          },
+        });
+        return updated;
+      })
     );
     addAudit("Admin", `Sent KSh ${quotedAmountKES.toLocaleString("en-KE")} quote`, quoteRef);
   };
 
   const acceptQuote = (quoteRef: string) => {
     setQuotes((prev) =>
-      prev.map((q) => (q.quoteRef === quoteRef ? { ...q, status: "Accepted" } : q))
+      prev.map((q) => {
+        if (q.quoteRef !== quoteRef) return q;
+        syncToSupabase("upsert", "quotations", {
+          record: { quote_ref: q.quoteRef, status: "Accepted" },
+        });
+        return { ...q, status: "Accepted" };
+      })
     );
     addAudit("Customer", "Accepted quotation", quoteRef);
   };
 
   const approveOrderDocuments = (orderRef: string, approved: boolean) => {
     setOrders((prev) =>
-      prev.map((o) =>
-        o.orderRef === orderRef ? { ...o, documentsApproved: approved } : o
-      )
+      prev.map((o) => {
+        if (o.orderRef !== orderRef) return o;
+        syncToSupabase("upsert", "orders", {
+          record: { order_ref: o.orderRef, documents_approved: approved },
+        });
+        return { ...o, documentsApproved: approved };
+      })
     );
     addAudit(
       "Admin",
@@ -992,16 +1059,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fileUrl: string
   ) => {
     setQuotes((prev) =>
-      prev.map((q) =>
-        q.quoteRef === quoteRef
-          ? {
-              ...q,
-              quotationFileName: fileName,
-              quotationFileUrl: fileUrl,
-              status: "Quoted - Awaiting Customer",
-            }
-          : q
-      )
+      prev.map((q) => {
+        if (q.quoteRef !== quoteRef) return q;
+        const updated = {
+          ...q,
+          quotationFileName: fileName,
+          quotationFileUrl: fileUrl,
+          status: "Quoted - Awaiting Customer" as const,
+        };
+        syncToSupabase("upsert", "quotations", {
+          record: {
+            quote_ref: updated.quoteRef,
+            quotation_file_name: fileName,
+            quotation_file_url: fileUrl,
+            status: updated.status,
+          },
+        });
+        return updated;
+      })
     );
     addAudit("Admin", `Uploaded quotation document "${fileName}"`, quoteRef);
   };
@@ -1015,6 +1090,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       requestRef: `GLW-SRV-${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toISOString(),
       status: "Pending Technical Assessment",
+      tracking: {
+        lat: COMPANY.contact.gps.lat,
+        lng: COMPANY.contact.gps.lng,
+        label: "GELWO Technical Hub (Assessment Scheduled)",
+        updatedAt: new Date().toISOString(),
+      },
     };
     setServiceRequests((prev) => [newReq, ...prev]);
     syncToSupabase("upsert", "service_requests", {
@@ -1028,9 +1109,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         phone: newReq.phone,
         email: newReq.email,
         site_location: newReq.siteLocation,
+        site_lat: newReq.siteLat ?? null,
+        site_lng: newReq.siteLng ?? null,
         preferred_date: newReq.preferredDate,
         scope_description: newReq.scopeDescription,
         status: newReq.status,
+        tracking: newReq.tracking || null,
+        documents_approved: false,
       },
     });
     return newReq;
@@ -1041,9 +1126,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     status: ServiceRequestStatus
   ) => {
     setServiceRequests((prev) =>
-      prev.map((s) => (s.requestRef === requestRef ? { ...s, status } : s))
+      prev.map((s) => {
+        if (s.requestRef !== requestRef) return s;
+        syncToSupabase("upsert", "service_requests", {
+          record: { request_ref: s.requestRef, status },
+        });
+        return { ...s, status };
+      })
     );
     addAudit("Admin", `Updated service request status to "${status}"`, requestRef);
+  };
+
+  const updateServiceRequestTracking = (
+    requestRef: string,
+    tracking: Omit<OrderTracking, "updatedAt">
+  ) => {
+    const updatedTracking: OrderTracking = {
+      ...tracking,
+      updatedAt: new Date().toISOString(),
+    };
+    setServiceRequests((prev) =>
+      prev.map((s) => {
+        if (s.requestRef !== requestRef) return s;
+        syncToSupabase("upsert", "service_requests", {
+          record: { request_ref: s.requestRef, tracking: updatedTracking },
+        });
+        return { ...s, tracking: updatedTracking };
+      })
+    );
+    addAudit("Admin", `Updated service live tracking: ${tracking.label}`, requestRef);
+  };
+
+  const approveServiceDocuments = (requestRef: string, approved: boolean) => {
+    setServiceRequests((prev) =>
+      prev.map((s) => {
+        if (s.requestRef !== requestRef) return s;
+        syncToSupabase("upsert", "service_requests", {
+          record: { request_ref: s.requestRef, documents_approved: approved },
+        });
+        return { ...s, documentsApproved: approved };
+      })
+    );
+    addAudit("Admin", approved ? "Approved Service Docs" : "Revoked Service Docs", requestRef);
   };
 
   const submitEnquiry = (
@@ -1169,17 +1293,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     text: string
   ) => {
     if (!text.trim()) return;
-    setCustomerMessages((prev) => [
-      ...prev,
-      {
-        id: `msg-${Date.now()}`,
-        customerId,
-        customerName,
-        sender,
-        text: text.trim(),
-        timestamp: new Date().toISOString(),
+    const msg: CustomerMessage = {
+      id: `msg-${Date.now()}`,
+      customerId,
+      customerName,
+      sender,
+      text: text.trim(),
+      timestamp: new Date().toISOString(),
+    };
+    setCustomerMessages((prev) => [...prev, msg]);
+    syncToSupabase("upsert", "customer_messages", {
+      record: {
+        id: msg.id,
+        customer_id: msg.customerId,
+        customer_name: msg.customerName,
+        sender: msg.sender,
+        text: msg.text,
+        timestamp: msg.timestamp,
       },
-    ]);
+    });
   };
 
   const addSupplier = (supplier: Omit<SupplierRecord, "id">) => {
@@ -1557,6 +1689,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         acceptQuote,
         submitServiceRequest,
         updateServiceRequestStatus,
+        updateServiceRequestTracking,
+        approveServiceDocuments,
         submitEnquiry,
         loginCustomer,
         logoutCustomer,

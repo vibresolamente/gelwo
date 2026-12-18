@@ -89,6 +89,8 @@ export default function AdminPortalPage() {
     respondToQuote,
     uploadQuoteDocument,
     updateServiceRequestStatus,
+    updateServiceRequestTracking,
+    approveServiceDocuments,
     addCatalogProduct,
     editCatalogProduct,
     restockCatalogProduct,
@@ -797,7 +799,7 @@ export default function AdminPortalPage() {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => downloadBlankQuotationForm(selectedCustomer, q.quoteRef)}
+                                  onClick={() => downloadBlankQuotationForm(selectedCustomer, q.quoteRef, q)}
                                   className="px-2 py-1 rounded bg-slate-100 text-brand-navy text-[10px] font-semibold"
                                 >
                                   Blank Form
@@ -867,12 +869,35 @@ export default function AdminPortalPage() {
                           <option value="INVOICE">Invoice</option>
                           <option value="RECEIPT">Receipt</option>
                         </select>
-                        <input
+                        <select
                           value={dnOrderRef}
                           onChange={(e) => setDnOrderRef(e.target.value)}
-                          placeholder="Order Ref (optional)"
-                          className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                        />
+                          className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                        >
+                          <option value="">General Account Document (All Orders)</option>
+                          {orders
+                            .filter(
+                              (o) =>
+                                o.customerId === selectedCustomer.id ||
+                                o.email.toLowerCase() === selectedCustomer.email.toLowerCase()
+                            )
+                            .map((o) => (
+                              <option key={o.orderRef} value={o.orderRef}>
+                                Product Order: {o.orderRef}
+                              </option>
+                            ))}
+                          {serviceRequests
+                            .filter(
+                              (s) =>
+                                s.customerId === selectedCustomer.id ||
+                                s.email.toLowerCase() === selectedCustomer.email.toLowerCase()
+                            )
+                            .map((s) => (
+                              <option key={s.requestRef} value={s.requestRef}>
+                                Service Order: {s.requestRef}
+                              </option>
+                            ))}
+                        </select>
                         <input
                           value={dnNotes}
                           onChange={(e) => setDnNotes(e.target.value)}
@@ -1045,6 +1070,11 @@ export default function AdminPortalPage() {
                           <span className="text-xs text-slate-500 ml-2">
                             ({ord.customerType}) • {ord.fullName} • {ord.phone}
                           </span>
+                          {ord.deliveryLat !== undefined && ord.deliveryLng !== undefined && (
+                            <div className="text-[11px] text-brand-azure font-mono mt-0.5">
+                              Pinned Customer Destination: {ord.deliveryLat.toFixed(6)}, {ord.deliveryLng.toFixed(6)} ({ord.town}, {ord.county})
+                            </div>
+                          )}
                         </div>
                         <div className="font-display font-bold text-base text-brand-navy">
                           {formatKES(ord.totalKES)}
@@ -2128,23 +2158,58 @@ export default function AdminPortalPage() {
                       {s.requestRef}
                     </strong>{" "}
                     — {s.serviceTitle} ({s.customerOrOrg})
+                    {s.siteLat !== undefined && s.siteLng !== undefined && (
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                        Site GPS: {s.siteLat.toFixed(6)}, {s.siteLng.toFixed(6)} ({s.siteLocation})
+                      </div>
+                    )}
                   </div>
-                  <select
-                    value={s.status}
-                    onChange={(e) =>
-                      updateServiceRequestStatus(
-                        s.requestRef,
-                        e.target.value as typeof s.status
-                      )
-                    }
-                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                  >
-                    <option value="Pending Technical Assessment">Pending Technical Assessment</option>
-                    <option value="Quoted">Quoted</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={s.status}
+                      onChange={(e) =>
+                        updateServiceRequestStatus(
+                          s.requestRef,
+                          e.target.value as typeof s.status
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                    >
+                      <option value="Pending Technical Assessment">Pending Technical Assessment</option>
+                      <option value="Quoted">Quoted</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Completed">Completed</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => approveServiceDocuments(s.requestRef, !s.documentsApproved)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        s.documentsApproved
+                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                          : "bg-brand-navy text-white"
+                      }`}
+                    >
+                      {s.documentsApproved
+                        ? "✓ Service Docs Approved"
+                        : "Approve Invoice, Receipt & Delivery Note"}
+                    </button>
+                    {s.siteLat !== undefined && s.siteLng !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateServiceRequestTracking(s.requestRef, {
+                            lat: s.siteLat!,
+                            lng: s.siteLng!,
+                            label: `Technician On-Site at ${s.siteLocation}`,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-brand-azure text-white text-[11px] font-semibold"
+                      >
+                        Mark Technician On-Site
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
