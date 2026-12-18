@@ -333,9 +333,14 @@ interface StoreContextValue {
     text: string
   ) => void;
   addSupplier: (supplier: Omit<SupplierRecord, "id">) => void;
+  toggleSupplierActive: (supplierId: string) => void;
   createPurchaseOrder: (
     po: Omit<PurchaseOrderRecord, "poRef" | "createdAt" | "status">
   ) => PurchaseOrderRecord;
+  updatePurchaseOrderStatus: (
+    poRef: string,
+    status: PurchaseOrderRecord["status"]
+  ) => void;
   addCatalogProduct: (product: Omit<StoreProduct, "id">) => void;
   editCatalogProduct: (productId: string, updates: Partial<StoreProduct>) => void;
   restockCatalogProduct: (productId: string, addQty: number) => void;
@@ -1320,6 +1325,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Admin", `Added supplier "${supplier.name}"`, id);
   };
 
+  const toggleSupplierActive = (supplierId: string) => {
+    setSuppliers((prev) =>
+      prev.map((s) => (s.id === supplierId ? { ...s, active: !s.active } : s))
+    );
+    addAudit("Admin", "Toggled supplier active status", supplierId);
+  };
+
   const createPurchaseOrder = (
     po: Omit<PurchaseOrderRecord, "poRef" | "createdAt" | "status">
   ): PurchaseOrderRecord => {
@@ -1332,6 +1344,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPurchaseOrders((prev) => [newPo, ...prev]);
     addAudit("Admin", `Issued Supplier PO to ${po.supplierName}`, newPo.poRef);
     return newPo;
+  };
+
+  const updatePurchaseOrderStatus = (
+    poRef: string,
+    status: PurchaseOrderRecord["status"]
+  ) => {
+    setPurchaseOrders((prev) =>
+      prev.map((po) => (po.poRef === poRef ? { ...po, status } : po))
+    );
+    addAudit("Admin", `Updated PO status to "${status}"`, poRef);
   };
 
   const addCatalogProduct = (product: Omit<StoreProduct, "id">) => {
@@ -1703,7 +1725,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         sendDeliveryNote,
         sendCustomerMessage,
         addSupplier,
+        toggleSupplierActive,
         createPurchaseOrder,
+        updatePurchaseOrderStatus,
         addCatalogProduct,
         editCatalogProduct,
         restockCatalogProduct,

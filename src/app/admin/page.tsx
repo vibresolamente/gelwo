@@ -4,9 +4,7 @@ import { useEffect, useState } from "react";
 import {
   ShieldAlert,
   LayoutDashboard,
-  Package,
   Truck,
-  FileText,
   Layers,
   History,
   LogOut,
@@ -21,6 +19,8 @@ import {
   AlertTriangle,
   Tag,
   Download,
+  Bell,
+  MapPin,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { ORDER_STATUS_WORKFLOW, OrderStatus } from "@/data/storeCatalog";
@@ -30,11 +30,9 @@ import { downloadBlankQuotationForm } from "@/utils/receiptGenerator";
 type AdminTab =
   | "dashboard"
   | "customers"
-  | "orders"
-  | "suppliers"
   | "catalogue"
   | "services"
-  | "requests"
+  | "suppliers"
   | "audit";
 
 async function uploadToStorage(
@@ -85,7 +83,9 @@ export default function AdminPortalPage() {
     sendDeliveryNote,
     sendCustomerMessage,
     addSupplier,
+    toggleSupplierActive,
     createPurchaseOrder,
+    updatePurchaseOrderStatus,
     respondToQuote,
     uploadQuoteDocument,
     updateServiceRequestStatus,
@@ -122,20 +122,24 @@ export default function AdminPortalPage() {
     mpesaDaraja?: string;
   } | null>(null);
 
-  // Selected customer for account view / chat / delivery note
+  // Selected Customer & Supplier Accounts
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(
     customers[0]?.id || ""
   );
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>(
+    suppliers[0]?.id || ""
+  );
+
   const [adminChatText, setAdminChatText] = useState("");
-  const [dnDocType, setDnDocType] = useState<"DELIVERY_NOTE" | "INVOICE" | "RECEIPT">("DELIVERY_NOTE");
+  const [dnDocType, setDnDocType] = useState<
+    "DELIVERY_NOTE" | "INVOICE" | "RECEIPT"
+  >("DELIVERY_NOTE");
   const [dnOrderRef, setDnOrderRef] = useState("");
   const [dnNotes, setDnNotes] = useState("");
   const [dnFile, setDnFile] = useState<{ name: string; dataUrl: string } | null>(
     null
   );
   const [dnSentNotice, setDnSentNotice] = useState<string | null>(null);
-  const [editingProdId, setEditingProdId] = useState<string | null>(null);
-  const [editingSrvSlug, setEditingSrvSlug] = useState<string | null>(null);
 
   // Live Order Tracking state per orderRef
   const [trackingDrafts, setTrackingDrafts] = useState<
@@ -148,12 +152,12 @@ export default function AdminPortalPage() {
   const [supPhone, setSupPhone] = useState("");
   const [supEmail, setSupEmail] = useState("");
   const [supLead, setSupLead] = useState("2–4 Days");
-  const [poSupplier, setPoSupplier] = useState(suppliers[0]?.name || "");
   const [poOrderRef, setPoOrderRef] = useState("");
   const [poItems, setPoItems] = useState("");
   const [poCost, setPoCost] = useState("");
 
   // Product Category & Detailed Product forms
+  const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [newCatName, setNewCatName] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [newProdSku, setNewProdSku] = useState("");
@@ -174,6 +178,7 @@ export default function AdminPortalPage() {
   const [uploadingProdImg, setUploadingProdImg] = useState(false);
 
   // Service Category & Detailed Service forms
+  const [editingSrvSlug, setEditingSrvSlug] = useState<string | null>(null);
   const [newSrvCatName, setNewSrvCatName] = useState("");
   const [newSrvCatDesc, setNewSrvCatDesc] = useState("");
   const [newSrvTitle, setNewSrvTitle] = useState("");
@@ -293,11 +298,88 @@ export default function AdminPortalPage() {
 
   const selectedCustomer =
     customers.find((c) => c.id === selectedCustomerId) || customers[0] || null;
+  const selectedSupplier =
+    suppliers.find((s) => s.id === selectedSupplierId) || suppliers[0] || null;
+
+  const openCustomerAccount = (customerId?: string, email?: string) => {
+    const match = customers.find(
+      (c) =>
+        (customerId && c.id === customerId) ||
+        (email && c.email.toLowerCase() === email.toLowerCase())
+    );
+    if (match) {
+      setSelectedCustomerId(match.id);
+    }
+    setActiveTab("customers");
+  };
+
+  // Build unified live Admin Notifications feed
+  const notifications = [
+    ...quotes.map((q) => ({
+      id: q.quoteRef,
+      type: "Quotation Request",
+      title: `${q.quoteRef} — ${q.productsRequested} (${q.quantities})`,
+      who: q.customerOrOrg,
+      customerId: q.customerId,
+      email: q.email,
+      status: q.status,
+      time: q.createdAt,
+    })),
+    ...orders.map((o) => ({
+      id: o.orderRef,
+      type: "Product Order",
+      title: `${o.orderRef} — ${formatKES(o.totalKES)}`,
+      who: o.fullName,
+      customerId: o.customerId,
+      email: o.email,
+      status: o.status,
+      time: o.createdAt,
+    })),
+    ...serviceRequests.map((s) => ({
+      id: s.requestRef,
+      type: "Service Order",
+      title: `${s.requestRef} — ${s.serviceTitle}`,
+      who: s.customerOrOrg,
+      customerId: s.customerId,
+      email: s.email,
+      status: s.status,
+      time: s.createdAt,
+    })),
+    ...customerMessages
+      .filter((m) => m.sender === "customer")
+      .map((m) => ({
+        id: m.id,
+        type: "Customer Message",
+        title: m.text,
+        who: m.customerName,
+        customerId: m.customerId,
+        email: undefined,
+        status: "Unread / Active",
+        time: m.timestamp,
+      })),
+    ...enquiries.map((e) => ({
+      id: e.enquiryRef,
+      type: e.type,
+      title: `${e.enquiryRef} — ${e.subject}`,
+      who: e.fullName,
+      customerId: undefined,
+      email: e.email,
+      status: e.status,
+      time: e.createdAt,
+    })),
+  ].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
 
   const navTabs: { id: AdminTab; label: string; icon: React.ElementType }[] = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "customers", label: `Customers (${customers.length})`, icon: Users },
-    { id: "orders", label: `Orders & Map (${orders.length})`, icon: Package },
+    {
+      id: "dashboard",
+      label: `Dashboard & Alerts (${notifications.length})`,
+      icon: LayoutDashboard,
+    },
+    {
+      id: "customers",
+      label: `Customer Accounts (${customers.length})`,
+      icon: Users,
+    },
     {
       id: "catalogue",
       label: `Products (${catalogProducts.length})`,
@@ -310,16 +392,30 @@ export default function AdminPortalPage() {
     },
     {
       id: "suppliers",
-      label: `Suppliers & POs (${purchaseOrders.length})`,
+      label: `Supplier Accounts (${suppliers.length})`,
       icon: Truck,
-    },
-    {
-      id: "requests",
-      label: `RFQs & Requests (${quotes.length + serviceRequests.length})`,
-      icon: FileText,
     },
     { id: "audit", label: `Audit Logs (${auditLogs.length})`, icon: History },
   ];
+
+  // Filtered records for selectedCustomer
+  const custMatches = (cid?: string, email?: string) => {
+    if (!selectedCustomer) return false;
+    return (
+      cid === selectedCustomer.id ||
+      (email && email.toLowerCase() === selectedCustomer.email.toLowerCase())
+    );
+  };
+
+  const custOrders = orders.filter((o) => custMatches(o.customerId, o.email));
+  const custServices = serviceRequests.filter((s) =>
+    custMatches(s.customerId, s.email)
+  );
+  const custQuotes = quotes.filter((q) => custMatches(q.customerId, q.email));
+  const custEnquiries = enquiries.filter((e) => custMatches(undefined, e.email));
+  const custReturns = returnRequests.filter((r) =>
+    custOrders.some((o) => o.orderRef === r.orderRef)
+  );
 
   return (
     <div className="bg-brand-cloud min-h-screen py-8">
@@ -367,7 +463,7 @@ export default function AdminPortalPage() {
           })}
         </div>
 
-        {/* Dashboard */}
+        {/* Dashboard + Live Notifications */}
         {activeTab === "dashboard" && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -392,6 +488,53 @@ export default function AdminPortalPage() {
               ))}
             </div>
 
+            {/* Live Admin Notifications Center */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                  <Bell className="w-4 h-4 text-brand-violet" />
+                  Customer Activity Notifications ({notifications.length})
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Click any notification to open that specific Customer Account
+                </span>
+              </div>
+              {notifications.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No customer requests, orders, or messages yet.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {notifications.map((n) => (
+                    <div
+                      key={`${n.type}-${n.id}`}
+                      className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-md bg-brand-violet/10 text-brand-violet font-bold text-[10px]">
+                            {n.type}
+                          </span>
+                          <strong className="text-brand-navy">{n.who}</strong>
+                          <span className="text-slate-500">
+                            • {n.status} • {new Date(n.time).toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="text-slate-700">{n.title}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openCustomerAccount(n.customerId, n.email)}
+                        className="px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-[11px] font-semibold hover:bg-brand-violet shrink-0 self-start sm:self-center"
+                      >
+                        Go to Customer Account →
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
               <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
                 <Server className="w-4 h-4 text-brand-violet" />
@@ -405,11 +548,9 @@ export default function AdminPortalPage() {
                   </strong>
                 </div>
                 <div className="p-4 rounded-xl bg-brand-cloud border border-slate-200">
-                  <span className="text-slate-500">
-                    M-Pesa Safaricom Daraja:
-                  </span>{" "}
+                  <span className="text-slate-500">Payment Terms:</span>{" "}
                   <strong className="text-brand-violet">
-                    {healthInfo?.mpesaDaraja || "awaiting-credentials"}
+                    Cash on Delivery &amp; KCB Acc 1335480404
                   </strong>
                 </div>
               </div>
@@ -422,8 +563,11 @@ export default function AdminPortalPage() {
                   <AlertTriangle className="w-4 h-4 text-amber-500" />
                   Low-Stock Alerts (Qty ≤ 3)
                 </div>
-                {catalogProducts.filter((p) => (p.stockQuantity ?? 0) <= 3).length === 0 ? (
-                  <p className="text-xs text-slate-500">All products have healthy stock levels.</p>
+                {catalogProducts.filter((p) => (p.stockQuantity ?? 0) <= 3).length ===
+                0 ? (
+                  <p className="text-xs text-slate-500">
+                    All products have healthy stock levels.
+                  </p>
                 ) : (
                   <div className="space-y-2">
                     {catalogProducts
@@ -433,8 +577,12 @@ export default function AdminPortalPage() {
                           key={p.id}
                           className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs flex justify-between items-center"
                         >
-                          <span className="font-semibold text-brand-navy">{p.name}</span>
-                          <span className="font-bold text-amber-800">Qty: {p.stockQuantity ?? 0}</span>
+                          <span className="font-semibold text-brand-navy">
+                            {p.name}
+                          </span>
+                          <span className="font-bold text-amber-800">
+                            Qty: {p.stockQuantity ?? 0}
+                          </span>
                         </div>
                       ))}
                   </div>
@@ -447,7 +595,8 @@ export default function AdminPortalPage() {
                   Financial &amp; Inventory Reports (CSV)
                 </div>
                 <p className="text-xs text-slate-600">
-                  Export KES sales orders or current inventory stock levels for accounting.
+                  Export KES sales orders or current inventory stock levels for
+                  accounting.
                 </p>
                 <div className="flex flex-wrap gap-2.5">
                   <button
@@ -508,154 +657,165 @@ export default function AdminPortalPage() {
               </div>
             </div>
 
-            {/* Promo Codes Manager */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-              <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
-                <Tag className="w-4 h-4 text-brand-violet" />
-                Promo Codes &amp; Flash Deals ({promoCodes.length})
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addPromoCode(promoCodeInput, promoTypeInput, Number(promoValueInput) || 0);
-                  setPromoCodeInput("");
-                }}
-                className="flex flex-wrap gap-2"
-              >
-                <input
-                  required
-                  value={promoCodeInput}
-                  onChange={(e) => setPromoCodeInput(e.target.value)}
-                  placeholder="Code (e.g. SOLAR2000)"
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs uppercase"
-                />
-                <select
-                  value={promoTypeInput}
-                  onChange={(e) => setPromoTypeInput(e.target.value as "KES" | "PERCENT")}
-                  className="px-3 py-2 rounded-xl border border-slate-200 bg-brand-cloud text-xs"
-                >
-                  <option value="KES">Fixed KSh</option>
-                  <option value="PERCENT">Percentage %</option>
-                </select>
-                <input
-                  required
-                  type="number"
-                  value={promoValueInput}
-                  onChange={(e) => setPromoValueInput(e.target.value)}
-                  placeholder="Value"
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs w-28"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
-                >
-                  + Create Promo Code
-                </button>
-              </form>
-              <div className="flex flex-wrap gap-2">
-                {promoCodes.map((pc) => (
-                  <div
-                    key={pc.id}
-                    className="px-3 py-2 rounded-xl bg-brand-cloud border border-slate-200 text-xs flex items-center gap-2"
-                  >
-                    <strong className="font-mono text-brand-violet">{pc.code}</strong>
-                    <span>
-                      ({pc.discountType === "PERCENT" ? `${pc.discountValue}%` : formatKES(pc.discountValue)})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => togglePromoCode(pc.id)}
-                      className="text-[11px] font-semibold text-brand-azure"
-                    >
-                      {pc.active ? "Active" : "Paused"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deletePromoCode(pc.id)}
-                      className="text-[11px] text-brand-red"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Home Page Media Advertisement Banners */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-              <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
-                <Upload className="w-4 h-4 text-brand-azure" />
-                Home Page Media Advertisement Pictures ({adBanners.length})
-              </div>
-              <p className="text-xs text-slate-600">
-                Upload advertisement images here — they appear on the Home page
-                Hero background transitioning smoothly from left to right.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!adImg) return;
-                  addAdBanner(adTitle || "GELWO Featured Offer", adImg);
-                  setAdTitle("");
-                  setAdImg("");
-                }}
-                className="flex flex-wrap items-center gap-2.5"
-              >
-                <input
-                  required
-                  value={adTitle}
-                  onChange={(e) => setAdTitle(e.target.value)}
-                  placeholder="Advertisement Title"
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-                <input
-                  required
-                  type="file"
-                  accept="image/*"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    setUploadingAdImg(true);
-                    setAdImg(await uploadToStorage(f, "product-media", "ads"));
-                    setUploadingAdImg(false);
+            {/* Promo Codes & Home Media Ads */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                  <Tag className="w-4 h-4 text-brand-violet" />
+                  Promo Codes &amp; Flash Deals ({promoCodes.length})
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addPromoCode(
+                      promoCodeInput,
+                      promoTypeInput,
+                      Number(promoValueInput) || 0
+                    );
+                    setPromoCodeInput("");
                   }}
-                  className="text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={uploadingAdImg || !adImg}
-                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
+                  className="flex flex-wrap gap-2"
                 >
-                  {uploadingAdImg ? "Uploading..." : "+ Publish Ad Banner"}
-                </button>
-              </form>
-              {adBanners.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {adBanners.map((b) => (
-                    <div key={b.id} className="rounded-xl border border-slate-200 overflow-hidden bg-brand-cloud text-xs">
-                      <img src={b.imageUrl} alt={b.title} className="w-full h-24 object-cover" />
-                      <div className="p-2 flex items-center justify-between gap-1">
-                        <span className="truncate font-semibold">{b.title}</span>
-                        <button
-                          type="button"
-                          onClick={() => deleteAdBanner(b.id)}
-                          className="text-brand-red font-bold"
-                        >
-                          ×
-                        </button>
-                      </div>
+                  <input
+                    required
+                    value={promoCodeInput}
+                    onChange={(e) => setPromoCodeInput(e.target.value)}
+                    placeholder="Code (e.g. SOLAR2000)"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs uppercase"
+                  />
+                  <select
+                    value={promoTypeInput}
+                    onChange={(e) =>
+                      setPromoTypeInput(e.target.value as "KES" | "PERCENT")
+                    }
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-brand-cloud text-xs"
+                  >
+                    <option value="KES">Fixed KSh</option>
+                    <option value="PERCENT">Percentage %</option>
+                  </select>
+                  <input
+                    required
+                    type="number"
+                    value={promoValueInput}
+                    onChange={(e) => setPromoValueInput(e.target.value)}
+                    placeholder="Value"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs w-24"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                  >
+                    + Create
+                  </button>
+                </form>
+                <div className="flex flex-wrap gap-2">
+                  {promoCodes.map((pc) => (
+                    <div
+                      key={pc.id}
+                      className="px-3 py-2 rounded-xl bg-brand-cloud border border-slate-200 text-xs flex items-center gap-2"
+                    >
+                      <strong className="font-mono text-brand-violet">{pc.code}</strong>
+                      <span>
+                        ({pc.discountType === "PERCENT" ? `${pc.discountValue}%` : formatKES(pc.discountValue)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => togglePromoCode(pc.id)}
+                        className="text-[11px] font-semibold text-brand-azure"
+                      >
+                        {pc.active ? "Active" : "Paused"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePromoCode(pc.id)}
+                        className="text-[11px] text-brand-red"
+                      >
+                        ×
+                      </button>
                     </div>
                   ))}
                 </div>
-              )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                  <Upload className="w-4 h-4 text-brand-azure" />
+                  Home Page Media Advertisement Slideshow ({adBanners.length})
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!adImg) return;
+                    addAdBanner(adTitle || "GELWO Featured Offer", adImg);
+                    setAdTitle("");
+                    setAdImg("");
+                  }}
+                  className="flex flex-wrap items-center gap-2.5"
+                >
+                  <input
+                    required
+                    value={adTitle}
+                    onChange={(e) => setAdTitle(e.target.value)}
+                    placeholder="Advertisement Title"
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  />
+                  <input
+                    required
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadingAdImg(true);
+                      setAdImg(await uploadToStorage(f, "product-media", "ads"));
+                      setUploadingAdImg(false);
+                    }}
+                    className="text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={uploadingAdImg || !adImg}
+                    className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {uploadingAdImg ? "Uploading..." : "+ Publish Ad Banner"}
+                  </button>
+                </form>
+                {adBanners.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {adBanners.map((b) => (
+                      <div
+                        key={b.id}
+                        className="rounded-xl border border-slate-200 overflow-hidden bg-brand-cloud text-xs"
+                      >
+                        <img
+                          src={b.imageUrl}
+                          alt={b.title}
+                          className="w-full h-20 object-cover"
+                        />
+                        <div className="p-2 flex items-center justify-between gap-1">
+                          <span className="truncate font-semibold">{b.title}</span>
+                          <button
+                            type="button"
+                            onClick={() => deleteAdBanner(b.id)}
+                            className="text-brand-red font-bold"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
 
-        {/* Customers Tab: Individual Account Buttons, Delivery Note Upload, Chat, Deletion */}
+        {/* Customer Accounts Command Center (Orders + Fixed Maps + Services + RFQs + Enquiries + Returns + Docs + Chat) */}
         {activeTab === "customers" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-soft space-y-3">
+            {/* Customer List */}
+            <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-soft space-y-3">
               <h2 className="font-display font-bold text-lg text-brand-navy">
                 Customer Accounts ({customers.length})
               </h2>
@@ -687,8 +847,6 @@ export default function AdminPortalPage() {
                             {c.email} • {c.phone}
                           </div>
                         </div>
-
-                        {/* Individual Customer Account Buttons */}
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
@@ -703,7 +861,7 @@ export default function AdminPortalPage() {
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 text-brand-red border border-red-200 text-[11px] font-semibold hover:bg-red-100"
                           >
                             <Trash2 className="w-3 h-3" />
-                            Delete Account
+                            Delete
                           </button>
                         </div>
                       </div>
@@ -713,117 +871,390 @@ export default function AdminPortalPage() {
               )}
             </div>
 
-            {/* Selected Customer Workspace */}
-            <div className="lg:col-span-7 space-y-6">
+            {/* Selected Customer Full Account Workspace */}
+            <div className="lg:col-span-8 space-y-6">
               {selectedCustomer ? (
                 <>
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div>
-                        <h3 className="font-display font-bold text-lg text-brand-navy">
-                          Account: {selectedCustomer.fullName}
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          ID: {selectedCustomer.id} • {selectedCustomer.email} •{" "}
-                          {selectedCustomer.phone}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => downloadBlankQuotationForm(selectedCustomer)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-azure text-white text-xs font-semibold hover:opacity-95"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Download Blank Quotation Form
-                      </button>
+                  {/* Account Header */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-display font-bold text-xl text-brand-navy">
+                        {selectedCustomer.fullName}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        ID: {selectedCustomer.id} • {selectedCustomer.email} •{" "}
+                        {selectedCustomer.phone}
+                      </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadBlankQuotationForm(selectedCustomer)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-azure text-white text-xs font-semibold hover:opacity-95"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download Blank Quotation Form
+                    </button>
+                  </div>
 
-                    {/* Linked Orders & Quotes */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div className="p-3 rounded-xl bg-brand-cloud border border-slate-200">
-                        <div className="font-bold text-brand-navy mb-1">
-                          Linked Orders (
-                          {
-                            orders.filter(
-                              (o) =>
-                                o.customerId === selectedCustomer.id ||
-                                o.email.toLowerCase() ===
-                                  selectedCustomer.email.toLowerCase()
-                            ).length
-                          }
-                          )
-                        </div>
-                        {orders
-                          .filter(
-                            (o) =>
-                              o.customerId === selectedCustomer.id ||
-                              o.email.toLowerCase() ===
-                                selectedCustomer.email.toLowerCase()
-                          )
-                          .map((o) => (
-                            <div key={o.orderRef} className="font-mono text-brand-violet">
-                              {o.orderRef} — {o.status}
+                  {/* 1. Customer's Product Orders & Permanently Fixed Delivery Map */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                    <h4 className="font-display font-bold text-base text-brand-navy">
+                      Product Orders &amp; Live Delivery Maps ({custOrders.length})
+                    </h4>
+                    {custOrders.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No product orders for this customer yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-4">
+                        {custOrders.map((ord) => {
+                          const draft = trackingDrafts[ord.orderRef] || {
+                            lat: String(
+                              ord.tracking?.lat ??
+                                ord.deliveryLat ??
+                                COMPANY.contact.gps.lat
+                            ),
+                            lng: String(
+                              ord.tracking?.lng ??
+                                ord.deliveryLng ??
+                                COMPANY.contact.gps.lng
+                            ),
+                            label:
+                              ord.tracking?.label ||
+                              "GELWO Kakamega Dispatch Hub",
+                            note: ord.tracking?.note || "",
+                          };
+                          const destLat = ord.deliveryLat ?? COMPANY.contact.gps.lat;
+                          const destLng = ord.deliveryLng ?? COMPANY.contact.gps.lng;
+                          return (
+                            <div
+                              key={ord.orderRef}
+                              className="p-4 rounded-2xl bg-brand-cloud border border-slate-200 space-y-3"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <span className="font-mono font-bold text-sm text-brand-violet">
+                                    {ord.orderRef}
+                                  </span>
+                                  <span className="text-xs text-slate-600 ml-2">
+                                    {ord.paymentPreference} •{" "}
+                                    <strong>{formatKES(ord.totalKES)}</strong>
+                                  </span>
+                                </div>
+                                <select
+                                  value={ord.status}
+                                  onChange={(e) =>
+                                    updateOrderStatus(
+                                      ord.orderRef,
+                                      e.target.value as OrderStatus,
+                                      adminEmail || "Admin"
+                                    )
+                                  }
+                                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                                >
+                                  {ORDER_STATUS_WORKFLOW.map((s) => (
+                                    <option key={s.status} value={s.status}>
+                                      {s.status}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              {/* Permanently Fixed Customer Delivery Point */}
+                              <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                  <span className="inline-flex items-center gap-1.5 font-bold text-brand-navy">
+                                    <MapPin className="w-3.5 h-3.5 text-brand-violet" />
+                                    Fixed Customer Delivery Point: {ord.street}, {ord.estate}, {ord.town}, {ord.county}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-brand-azure">
+                                    {destLat.toFixed(6)}, {destLng.toFixed(6)}
+                                  </span>
+                                </div>
+                                <iframe
+                                  title={`Fixed Destination ${ord.orderRef}`}
+                                  src={`https://maps.google.com/maps?q=${destLat},${destLng}&t=k&z=16&ie=UTF8&iwloc=&output=embed`}
+                                  className="w-full h-36 rounded-lg border border-slate-200"
+                                  loading="lazy"
+                                />
+                              </div>
+
+                              {/* Live Delivery Progress Updater */}
+                              <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                                <div className="flex items-center gap-1.5 text-xs font-bold text-brand-azure">
+                                  <Navigation className="w-3.5 h-3.5" />
+                                  Update Delivery Progress Coordinates
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                  <input
+                                    value={draft.lat}
+                                    onChange={(e) =>
+                                      setTrackingDrafts((p) => ({
+                                        ...p,
+                                        [ord.orderRef]: { ...draft, lat: e.target.value },
+                                      }))
+                                    }
+                                    placeholder="Current Lat"
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                                  />
+                                  <input
+                                    value={draft.lng}
+                                    onChange={(e) =>
+                                      setTrackingDrafts((p) => ({
+                                        ...p,
+                                        [ord.orderRef]: { ...draft, lng: e.target.value },
+                                      }))
+                                    }
+                                    placeholder="Current Lng"
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                                  />
+                                  <input
+                                    value={draft.label}
+                                    onChange={(e) =>
+                                      setTrackingDrafts((p) => ({
+                                        ...p,
+                                        [ord.orderRef]: { ...draft, label: e.target.value },
+                                      }))
+                                    }
+                                    placeholder="Progress Label (e.g. Out for Delivery)"
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:col-span-2"
+                                  />
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  <input
+                                    value={draft.note}
+                                    onChange={(e) =>
+                                      setTrackingDrafts((p) => ({
+                                        ...p,
+                                        [ord.orderRef]: { ...draft, note: e.target.value },
+                                      }))
+                                    }
+                                    placeholder="Progress note for customer..."
+                                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateOrderTracking(ord.orderRef, {
+                                        lat: Number(draft.lat) || destLat,
+                                        lng: Number(draft.lng) || destLng,
+                                        label: draft.label,
+                                        note: draft.note,
+                                      })
+                                    }
+                                    className="px-3.5 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-semibold"
+                                  >
+                                    Update Progress Map
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      approveOrderDocuments(
+                                        ord.orderRef,
+                                        !ord.documentsApproved
+                                      )
+                                    }
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold ${
+                                      ord.documentsApproved
+                                        ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                        : "bg-brand-emerald text-brand-navy"
+                                    }`}
+                                  >
+                                    {ord.documentsApproved
+                                      ? "✓ Invoice/Receipt/DN Approved"
+                                      : "Approve Invoice, Receipt & DN"}
+                                  </button>
+                                </div>
+                              </div>
                             </div>
-                          ))}
+                          );
+                        })}
                       </div>
-                      <div className="p-3 rounded-xl bg-brand-cloud border border-slate-200 space-y-2">
-                        <div className="font-bold text-brand-navy mb-1">
-                          Linked RFQs &amp; Quotations (
-                          {
-                            quotes.filter(
-                              (q) =>
-                                q.customerId === selectedCustomer.id ||
-                                q.email.toLowerCase() ===
-                                  selectedCustomer.email.toLowerCase()
-                            ).length
-                          }
-                          )
-                        </div>
-                        {quotes
-                          .filter(
-                            (q) =>
-                              q.customerId === selectedCustomer.id ||
-                              q.email.toLowerCase() ===
-                                selectedCustomer.email.toLowerCase()
-                          )
-                          .map((q) => (
-                            <div key={q.quoteRef} className="p-2.5 rounded-lg bg-white border border-slate-200 space-y-1.5">
-                              <div className="font-mono text-brand-azure font-bold">
-                                {q.quoteRef} — {q.status}
-                              </div>
-                              <div className="text-[11px] text-slate-600">
-                                <strong>Items:</strong> {q.productsRequested} ({q.quantities})<br />
-                                <strong>Specs:</strong> {q.specifications}<br />
-                                <strong>Delivery:</strong> {q.deliveryLocation} • <strong>Date:</strong> {q.expectedDate}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
+                    )}
+                  </div>
+
+                  {/* 2. Customer's Service Orders & Requests */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
+                    <h4 className="font-display font-bold text-base text-brand-navy">
+                      Service Orders &amp; Requests ({custServices.length})
+                    </h4>
+                    {custServices.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No service orders for this customer yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {custServices.map((s) => (
+                          <div
+                            key={s.requestRef}
+                            className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 text-xs space-y-2"
+                          >
+                            <div>
+                              <strong className="font-mono text-brand-azure">
+                                {s.requestRef}
+                              </strong>{" "}
+                              — {s.serviceTitle} ({s.siteLocation})
+                              {s.siteLat !== undefined && s.siteLng !== undefined && (
+                                <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                                  Pinned Site GPS: {s.siteLat.toFixed(6)}, {s.siteLng.toFixed(6)}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <select
+                                value={s.status}
+                                onChange={(e) =>
+                                  updateServiceRequestStatus(
+                                    s.requestRef,
+                                    e.target.value as typeof s.status
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                              >
+                                <option value="Pending Technical Assessment">Pending Technical Assessment</option>
+                                <option value="Quoted">Quoted</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Cancelled">Cancelled</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  approveServiceDocuments(s.requestRef, !s.documentsApproved)
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                                  s.documentsApproved
+                                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                    : "bg-brand-navy text-white"
+                                }`}
+                              >
+                                {s.documentsApproved
+                                  ? "✓ Service Docs Approved"
+                                  : "Approve Service Invoice, Receipt & DN"}
+                              </button>
+                              {s.siteLat !== undefined && s.siteLng !== undefined && (
                                 <button
                                   type="button"
-                                  onClick={() => downloadBlankQuotationForm(selectedCustomer, q.quoteRef, q)}
-                                  className="px-2 py-1 rounded bg-slate-100 text-brand-navy text-[10px] font-semibold"
+                                  onClick={() =>
+                                    updateServiceRequestTracking(s.requestRef, {
+                                      lat: s.siteLat!,
+                                      lng: s.siteLng!,
+                                      label: `Technician On-Site at ${s.siteLocation}`,
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-brand-azure text-white text-[11px] font-semibold"
                                 >
-                                  Blank Form
+                                  Mark Technician On-Site
                                 </button>
-                                <label className="px-2 py-1 rounded bg-brand-emerald text-brand-navy text-[10px] font-bold cursor-pointer">
-                                  Upload Filled Quote
-                                  <input
-                                    type="file"
-                                    className="hidden"
-                                    onChange={async (e) => {
-                                      const f = e.target.files?.[0];
-                                      if (!f) return;
-                                      const url = await uploadToStorage(f, "customer-documents", selectedCustomer.id);
-                                      uploadQuoteDocument(q.quoteRef, f.name, url);
-                                    }}
-                                  />
-                                </label>
-                              </div>
+                              )}
                             </div>
-                          ))}
+                          </div>
+                        ))}
                       </div>
-                    </div>
+                    )}
+                  </div>
 
-                    {/* Upload Delivery Note to Specific Customer Account */}
+                  {/* 3. Customer's Quotation Requests (RFQs) + Blank Form + Filled Quote Upload */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
+                    <h4 className="font-display font-bold text-base text-brand-navy">
+                      Quotation Requests (RFQs) ({custQuotes.length})
+                    </h4>
+                    {custQuotes.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No quotation requests from this customer yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {custQuotes.map((q) => (
+                          <div
+                            key={q.quoteRef}
+                            className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 space-y-2 text-xs"
+                          >
+                            <div className="font-mono text-brand-azure font-bold">
+                              {q.quoteRef} — {q.status}
+                            </div>
+                            <div className="text-slate-700">
+                              <strong>Items:</strong> {q.productsRequested} ({q.quantities})<br />
+                              <strong>Specs:</strong> {q.specifications}<br />
+                              <strong>Delivery:</strong> {q.deliveryLocation} • <strong>Date:</strong> {q.expectedDate}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadBlankQuotationForm(selectedCustomer, q.quoteRef, q)
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-brand-navy text-[11px] font-semibold"
+                              >
+                                1. Download Blank Form
+                              </button>
+                              <input
+                                type="number"
+                                placeholder="Quote KSh"
+                                value={quoteAmounts[q.quoteRef] || ""}
+                                onChange={(e) =>
+                                  setQuoteAmounts((prev) => ({
+                                    ...prev,
+                                    [q.quoteRef]: e.target.value,
+                                  }))
+                                }
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs w-28"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const val = Number(quoteAmounts[q.quoteRef]);
+                                  if (val > 0) respondToQuote(q.quoteRef, val);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-brand-navy text-white text-[11px] font-semibold"
+                              >
+                                Send KSh Amount
+                              </button>
+                              <label className="px-3 py-1.5 rounded-lg bg-brand-emerald text-brand-navy text-[11px] font-bold cursor-pointer">
+                                2. Upload Filled Quotation
+                                <input
+                                  type="file"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const f = e.target.files?.[0];
+                                    if (!f) return;
+                                    const url = await uploadToStorage(
+                                      f,
+                                      "customer-documents",
+                                      selectedCustomer.id
+                                    );
+                                    uploadQuoteDocument(q.quoteRef, f.name, url);
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4. Customer's Contact Enquiries & Return Requests */}
+                  {(custEnquiries.length > 0 || custReturns.length > 0) && (
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
+                      <h4 className="font-display font-bold text-base text-brand-navy">
+                        Contact Enquiries &amp; Return Requests
+                      </h4>
+                      {custEnquiries.map((e) => (
+                        <div key={e.enquiryRef} className="p-3 rounded-xl bg-brand-cloud text-xs">
+                          <strong>{e.enquiryRef}</strong> ({e.type}) — {e.subject}: {e.details}
+                        </div>
+                      ))}
+                      {custReturns.map((r) => (
+                        <div key={r.returnRef} className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs">
+                          <strong className="text-brand-red">{r.returnRef}</strong> ({r.orderRef}) — {r.productName}: {r.reason}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 5. Upload & Send Invoice / Receipt / Delivery Note */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -844,7 +1275,7 @@ export default function AdminPortalPage() {
                         setDnOrderRef("");
                         setDnNotes("");
                       }}
-                      className="pt-3 border-t border-slate-100 space-y-3"
+                      className="space-y-3"
                     >
                       <div className="flex items-center gap-2 text-xs font-bold text-brand-violet">
                         <Upload className="w-4 h-4" />
@@ -875,33 +1306,21 @@ export default function AdminPortalPage() {
                           className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                         >
                           <option value="">General Account Document (All Orders)</option>
-                          {orders
-                            .filter(
-                              (o) =>
-                                o.customerId === selectedCustomer.id ||
-                                o.email.toLowerCase() === selectedCustomer.email.toLowerCase()
-                            )
-                            .map((o) => (
-                              <option key={o.orderRef} value={o.orderRef}>
-                                Product Order: {o.orderRef}
-                              </option>
-                            ))}
-                          {serviceRequests
-                            .filter(
-                              (s) =>
-                                s.customerId === selectedCustomer.id ||
-                                s.email.toLowerCase() === selectedCustomer.email.toLowerCase()
-                            )
-                            .map((s) => (
-                              <option key={s.requestRef} value={s.requestRef}>
-                                Service Order: {s.requestRef}
-                              </option>
-                            ))}
+                          {custOrders.map((o) => (
+                            <option key={o.orderRef} value={o.orderRef}>
+                              Product Order: {o.orderRef}
+                            </option>
+                          ))}
+                          {custServices.map((s) => (
+                            <option key={s.requestRef} value={s.requestRef}>
+                              Service Order: {s.requestRef}
+                            </option>
+                          ))}
                         </select>
                         <input
                           value={dnNotes}
                           onChange={(e) => setDnNotes(e.target.value)}
-                          placeholder="Note (e.g. Dispatched via courier)"
+                          placeholder="Note (e.g. Dispatched)"
                           className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
                         />
                       </div>
@@ -912,7 +1331,11 @@ export default function AdminPortalPage() {
                           onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            const dataUrl = await uploadToStorage(f, "customer-documents", selectedCustomer.id);
+                            const dataUrl = await uploadToStorage(
+                              f,
+                              "customer-documents",
+                              selectedCustomer.id
+                            );
                             setDnFile({ name: f.name, dataUrl });
                           }}
                           className="text-xs text-slate-600"
@@ -921,47 +1344,40 @@ export default function AdminPortalPage() {
                           type="submit"
                           className="px-4 py-2 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
                         >
-                          Send Delivery Note
+                          Send Document
                         </button>
                       </div>
-                      {deliveryNotes.filter(
-                        (n) =>
-                          n.customerId === selectedCustomer.id ||
-                          n.customerName.toLowerCase() === selectedCustomer.fullName.toLowerCase()
-                      ).length > 0 && (
-                        <div className="pt-2 space-y-1.5">
-                          <div className="text-[11px] font-bold text-slate-600">
-                            Sent Documents (Downloadable):
-                          </div>
-                          {deliveryNotes
-                            .filter(
-                              (n) =>
-                                n.customerId === selectedCustomer.id ||
-                                n.customerName.toLowerCase() === selectedCustomer.fullName.toLowerCase()
-                            )
-                            .map((n) => (
-                              <div
-                                key={n.id}
-                                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-brand-cloud border border-slate-200 text-[11px]"
-                              >
-                                <span>
-                                  <strong>{n.docType}</strong> {n.noteRef} — {n.fileName}
-                                </span>
-                                <a
-                                  href={n.fileDataUrl}
-                                  download={n.fileName}
-                                  className="px-2.5 py-1 rounded-md bg-brand-navy text-white font-semibold"
-                                >
-                                  Download
-                                </a>
-                              </div>
-                            ))}
-                        </div>
-                      )}
                     </form>
+                    {deliveryNotes.filter((n) => custMatches(n.customerId, undefined))
+                      .length > 0 && (
+                      <div className="pt-2 space-y-1.5">
+                        <div className="text-[11px] font-bold text-slate-600">
+                          Sent Documents (Downloadable):
+                        </div>
+                        {deliveryNotes
+                          .filter((n) => custMatches(n.customerId, undefined))
+                          .map((n) => (
+                            <div
+                              key={n.id}
+                              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-brand-cloud border border-slate-200 text-[11px]"
+                            >
+                              <span>
+                                <strong>{n.docType}</strong> {n.noteRef} — {n.fileName}
+                              </span>
+                              <a
+                                href={n.fileDataUrl}
+                                download={n.fileName}
+                                className="px-2.5 py-1 rounded-md bg-brand-navy text-white font-semibold"
+                              >
+                                Download
+                              </a>
+                            </div>
+                          ))}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Direct Admin <-> Customer Communication */}
+                  {/* 6. Direct Admin <-> Customer Chat */}
                   <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
                     <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
                       <MessageSquare className="w-4 h-4 text-brand-azure" />
@@ -1035,183 +1451,7 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* Orders & Live Map Tracking Updater */}
-        {activeTab === "orders" && (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-            <h2 className="font-display font-bold text-lg text-brand-navy">
-              Customer &amp; Guest Orders + Live Map Tracking
-            </h2>
-            {orders.length === 0 ? (
-              <p className="text-sm text-slate-600">
-                No orders yet. Place a test order in /products/checkout to
-                manage supplier confirmation and live GPS tracking here.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {orders.map((ord) => {
-                  const draft = trackingDrafts[ord.orderRef] || {
-                    lat: String(ord.tracking?.lat ?? COMPANY.contact.gps.lat),
-                    lng: String(ord.tracking?.lng ?? COMPANY.contact.gps.lng),
-                    label:
-                      ord.tracking?.label ||
-                      "GELWO Kakamega Dispatch Hub",
-                    note: ord.tracking?.note || "",
-                  };
-                  return (
-                    <div
-                      key={ord.orderRef}
-                      className="p-5 rounded-2xl bg-brand-cloud border border-slate-200 space-y-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-mono font-bold text-sm text-brand-violet">
-                            {ord.orderRef}
-                          </span>
-                          <span className="text-xs text-slate-500 ml-2">
-                            ({ord.customerType}) • {ord.fullName} • {ord.phone}
-                          </span>
-                          {ord.deliveryLat !== undefined && ord.deliveryLng !== undefined && (
-                            <div className="text-[11px] text-brand-azure font-mono mt-0.5">
-                              Pinned Customer Destination: {ord.deliveryLat.toFixed(6)}, {ord.deliveryLng.toFixed(6)} ({ord.town}, {ord.county})
-                            </div>
-                          )}
-                        </div>
-                        <div className="font-display font-bold text-base text-brand-navy">
-                          {formatKES(ord.totalKES)}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3">
-                        <label className="text-xs font-semibold text-slate-600">
-                          Status:
-                        </label>
-                        <select
-                          value={ord.status}
-                          onChange={(e) =>
-                            updateOrderStatus(
-                              ord.orderRef,
-                              e.target.value as OrderStatus,
-                              adminEmail || "Admin"
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-brand-navy"
-                        >
-                          {ORDER_STATUS_WORKFLOW.map((s) => (
-                            <option key={s.status} value={s.status}>
-                              {s.status}
-                            </option>
-                          ))}
-                        </select>
-                        {ord.status === "Awaiting supplier confirmation" && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateOrderStatus(
-                                ord.orderRef,
-                                "Pending payment",
-                                adminEmail || "Admin"
-                              )
-                            }
-                            className="px-3 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
-                          >
-                            Confirm Supplier &amp; Request Payment
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            approveOrderDocuments(ord.orderRef, !ord.documentsApproved)
-                          }
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                            ord.documentsApproved
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                              : "bg-brand-navy text-white"
-                          }`}
-                        >
-                          {ord.documentsApproved
-                            ? "✓ Docs Approved for Customer"
-                            : "Approve Invoice, Receipt & Delivery Note"}
-                        </button>
-                      </div>
-
-                      {/* Live Map Tracking Controls */}
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-brand-azure">
-                          <Navigation className="w-3.5 h-3.5" />
-                          Update Live Order Map Location
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                          <input
-                            value={draft.lat}
-                            onChange={(e) =>
-                              setTrackingDrafts((p) => ({
-                                ...p,
-                                [ord.orderRef]: { ...draft, lat: e.target.value },
-                              }))
-                            }
-                            placeholder="Latitude"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
-                          />
-                          <input
-                            value={draft.lng}
-                            onChange={(e) =>
-                              setTrackingDrafts((p) => ({
-                                ...p,
-                                [ord.orderRef]: { ...draft, lng: e.target.value },
-                              }))
-                            }
-                            placeholder="Longitude"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
-                          />
-                          <input
-                            value={draft.label}
-                            onChange={(e) =>
-                              setTrackingDrafts((p) => ({
-                                ...p,
-                                [ord.orderRef]: { ...draft, label: e.target.value },
-                              }))
-                            }
-                            placeholder="Location Label"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:col-span-2"
-                          />
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <input
-                            value={draft.note}
-                            onChange={(e) =>
-                              setTrackingDrafts((p) => ({
-                                ...p,
-                                [ord.orderRef]: { ...draft, note: e.target.value },
-                              }))
-                            }
-                            placeholder="Tracking note for customer..."
-                            className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateOrderTracking(ord.orderRef, {
-                                lat: Number(draft.lat) || COMPANY.contact.gps.lat,
-                                lng: Number(draft.lng) || COMPANY.contact.gps.lng,
-                                label: draft.label,
-                                note: draft.note,
-                              })
-                            }
-                            className="px-4 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-semibold"
-                          >
-                            Save Live Map Location
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Products & Product Categories (Add with Picture Upload & Delete) */}
+        {/* Products & Product Categories */}
         {activeTab === "catalogue" && (
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-6">
             <div>
@@ -1283,10 +1523,9 @@ export default function AdminPortalPage() {
               </form>
             </div>
 
-            {/* Detailed Product Creation with File Upload */}
             <div className="pt-4 border-t border-slate-100 space-y-4">
               <h2 className="font-display font-bold text-lg text-brand-navy">
-                Add Detailed Product (with Picture Upload)
+                Add / Edit Detailed Product (with Picture Upload)
               </h2>
               <form
                 onSubmit={(e) => {
@@ -1415,13 +1654,13 @@ export default function AdminPortalPage() {
                     type="number"
                     value={newProdStock}
                     onChange={(e) => setNewProdStock(e.target.value)}
-                    placeholder="Available Qty (e.g. 10)"
+                    placeholder="Available Qty"
                     className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                   />
                   <input
                     value={newProdTracking}
                     onChange={(e) => setNewProdTracking(e.target.value)}
-                    placeholder="Tracking Number (e.g. TRK-GLW-001)"
+                    placeholder="Tracking Number"
                     className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                   />
                   <input
@@ -1463,8 +1702,7 @@ export default function AdminPortalPage() {
                           const f = e.target.files?.[0];
                           if (!f) return;
                           setUploadingProdImg(true);
-                          const url = await uploadToStorage(f, "product-media", "products");
-                          setNewProdImg(url);
+                          setNewProdImg(await uploadToStorage(f, "product-media", "products"));
                           setUploadingProdImg(false);
                         }}
                         className="text-xs"
@@ -1527,9 +1765,7 @@ export default function AdminPortalPage() {
                           </button>
                         </td>
                         <td className="py-2.5 pr-4">
-                          {p.priceKES !== null
-                            ? formatKES(p.priceKES)
-                            : "Quote Only"}
+                          {p.priceKES !== null ? formatKES(p.priceKES) : "Quote Only"}
                         </td>
                         <td className="py-2.5 flex flex-wrap gap-1.5">
                           <button
@@ -1570,7 +1806,7 @@ export default function AdminPortalPage() {
           </div>
         )}
 
-        {/* Services & Service Categories (Add with Picture Upload & Delete) */}
+        {/* Services & Service Categories */}
         {activeTab === "services" && (
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-6">
             <div>
@@ -1631,7 +1867,7 @@ export default function AdminPortalPage() {
 
             <div className="pt-4 border-t border-slate-100 space-y-4">
               <h2 className="font-display font-bold text-lg text-brand-navy">
-                Add Detailed Service (with Picture Upload)
+                Add / Edit Detailed Service (with Picture Upload)
               </h2>
               <form
                 onSubmit={(e) => {
@@ -1756,8 +1992,7 @@ export default function AdminPortalPage() {
                           const f = e.target.files?.[0];
                           if (!f) return;
                           setUploadingSrvImg(true);
-                          const url = await uploadToStorage(f, "product-media", "services");
-                          setNewSrvImg(url);
+                          setNewSrvImg(await uploadToStorage(f, "product-media", "services"));
                           setUploadingSrvImg(false);
                         }}
                         className="text-xs"
@@ -1798,9 +2033,7 @@ export default function AdminPortalPage() {
                       <strong className="text-brand-navy">
                         {srv.number}. {srv.title}
                       </strong>{" "}
-                      <span className="text-slate-500">
-                        ({srv.engagementModel})
-                      </span>
+                      <span className="text-slate-500">({srv.engagementModel})</span>
                     </div>
                     <div className="flex gap-1.5">
                       <button
@@ -1808,7 +2041,9 @@ export default function AdminPortalPage() {
                         onClick={() => {
                           setEditingSrvSlug(srv.slug);
                           setNewSrvTitle(srv.title);
-                          setNewSrvCatSlug(srv.categorySlug || serviceCategories[0]?.slug || "");
+                          setNewSrvCatSlug(
+                            srv.categorySlug || serviceCategories[0]?.slug || ""
+                          );
                           setNewSrvEngagement(srv.engagementModel);
                           setNewSrvOverview(srv.overview);
                           setNewSrvSubServices(srv.subServices.join("\n"));
@@ -1831,100 +2066,65 @@ export default function AdminPortalPage() {
                 ))}
               </div>
             </div>
-
-            {/* Home Page Media Advertisement Banners */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-              <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
-                <Upload className="w-4 h-4 text-brand-azure" />
-                Home Page Media Advertisement Pictures ({adBanners.length})
-              </div>
-              <p className="text-xs text-slate-600">
-                Upload advertisement images here — they appear on the Home page
-                Hero background transitioning smoothly from left to right.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!adImg) return;
-                  addAdBanner(adTitle || "GELWO Featured Offer", adImg);
-                  setAdTitle("");
-                  setAdImg("");
-                }}
-                className="flex flex-wrap items-center gap-2.5"
-              >
-                <input
-                  required
-                  value={adTitle}
-                  onChange={(e) => setAdTitle(e.target.value)}
-                  placeholder="Advertisement Title"
-                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-                <input
-                  required
-                  type="file"
-                  accept="image/*"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    setUploadingAdImg(true);
-                    setAdImg(await uploadToStorage(f, "product-media", "ads"));
-                    setUploadingAdImg(false);
-                  }}
-                  className="text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={uploadingAdImg || !adImg}
-                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
-                >
-                  {uploadingAdImg ? "Uploading..." : "+ Publish Ad Banner"}
-                </button>
-              </form>
-              {adBanners.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {adBanners.map((b) => (
-                    <div key={b.id} className="rounded-xl border border-slate-200 overflow-hidden bg-brand-cloud text-xs">
-                      <img src={b.imageUrl} alt={b.title} className="w-full h-24 object-cover" />
-                      <div className="p-2 flex items-center justify-between gap-1">
-                        <span className="truncate font-semibold">{b.title}</span>
-                        <button
-                          type="button"
-                          onClick={() => deleteAdBanner(b.id)}
-                          className="text-brand-red font-bold"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
         )}
 
-        {/* Suppliers & Purchase Orders */}
+        {/* Active Supplier Accounts with Access Buttons & PO Operations */}
         {activeTab === "suppliers" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
               <h2 className="font-display font-bold text-lg text-brand-navy">
-                Registered Suppliers ({suppliers.length})
+                Supplier Accounts ({suppliers.length})
               </h2>
               <div className="space-y-2.5">
-                {suppliers.map((s) => (
-                  <div
-                    key={s.id}
-                    className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 text-xs space-y-1"
-                  >
-                    <div className="font-bold text-brand-navy">{s.name}</div>
-                    <div className="text-slate-600">
-                      {s.category} • Lead: {s.leadTimeDays}
+                {suppliers.map((s) => {
+                  const isSelected = selectedSupplier?.id === s.id;
+                  return (
+                    <div
+                      key={s.id}
+                      className={`p-4 rounded-xl border text-xs space-y-2 ${
+                        isSelected
+                          ? "border-brand-violet bg-brand-violet/5"
+                          : "border-slate-200 bg-brand-cloud"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <strong className="text-sm text-brand-navy">{s.name}</strong>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            s.active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {s.active ? "Active" : "Paused"}
+                        </span>
+                      </div>
+                      <div className="text-slate-600">
+                        {s.category} • Lead: {s.leadTimeDays}
+                      </div>
+                      <div className="text-slate-500">
+                        {s.phone} • {s.email}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSupplierId(s.id)}
+                          className="px-2.5 py-1 rounded-lg bg-brand-navy text-white text-[11px] font-semibold"
+                        >
+                          Open Supplier Account
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleSupplierActive(s.id)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-brand-navy text-[11px] font-semibold"
+                        >
+                          {s.active ? "Pause" : "Activate"}
+                        </button>
+                      </div>
                     </div>
-                    <div className="text-slate-500">
-                      {s.phone} • {s.email}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <form
@@ -1946,7 +2146,7 @@ export default function AdminPortalPage() {
                 className="pt-4 border-t border-slate-100 space-y-2.5"
               >
                 <div className="text-xs font-bold text-brand-violet">
-                  Add New Supplier
+                  Register New Supplier Account
                 </div>
                 <input
                   required
@@ -1984,268 +2184,138 @@ export default function AdminPortalPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-semibold"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Register Supplier
+                  Create Supplier Account
                 </button>
               </form>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-              <h2 className="font-display font-bold text-lg text-brand-navy">
-                Supplier Purchase Orders ({purchaseOrders.length})
-              </h2>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  createPurchaseOrder({
-                    supplierName: poSupplier || suppliers[0]?.name || "Supplier",
-                    orderRef: poOrderRef,
-                    itemsSummary: poItems,
-                    costKES: Number(poCost) || 0,
-                  });
-                  setPoOrderRef("");
-                  setPoItems("");
-                  setPoCost("");
-                }}
-                className="space-y-2.5"
-              >
-                <select
-                  value={poSupplier}
-                  onChange={(e) => setPoSupplier(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-brand-cloud text-xs"
-                >
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  required
-                  value={poOrderRef}
-                  onChange={(e) => setPoOrderRef(e.target.value)}
-                  placeholder="Linked Customer Order Ref (GLW-ORD-...)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-                <input
-                  required
-                  value={poItems}
-                  onChange={(e) => setPoItems(e.target.value)}
-                  placeholder="Items & Quantities"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-                <input
-                  required
-                  type="number"
-                  value={poCost}
-                  onChange={(e) => setPoCost(e.target.value)}
-                  placeholder="Supplier Cost (KES)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
-                >
-                  Issue Supplier Purchase Order
-                </button>
-              </form>
-
-              {purchaseOrders.length > 0 && (
-                <div className="space-y-2 pt-3 border-t border-slate-100">
-                  {purchaseOrders.map((po) => (
-                    <div
-                      key={po.poRef}
-                      className="p-3 rounded-xl bg-brand-cloud text-xs space-y-0.5"
-                    >
-                      <div className="flex justify-between font-bold text-brand-navy">
-                        <span className="font-mono text-brand-violet">
-                          {po.poRef}
-                        </span>
-                        <span>{formatKES(po.costKES)}</span>
-                      </div>
-                      <div className="text-slate-600">
-                        {po.supplierName} • Order: {po.orderRef}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* RFQs Linked to Customer Accounts + Services + Enquiries + Returns */}
-        {activeTab === "requests" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
-              <h2 className="font-display font-bold text-base text-brand-navy">
-                Quotation Requests Linked to Customers ({quotes.length})
-              </h2>
-              {quotes.map((q) => {
-                const linkedCust = customers.find(
-                  (c) =>
-                    c.id === q.customerId ||
-                    c.email.toLowerCase() === q.email.toLowerCase()
-                );
-                return (
-                  <div
-                    key={q.quoteRef}
-                    className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 text-xs space-y-2"
-                  >
+            {/* Selected Supplier Account Workspace */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-5">
+              {selectedSupplier ? (
+                <>
+                  <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <strong className="font-mono text-brand-violet">
-                        {q.quoteRef}
-                      </strong>{" "}
-                      — {q.customerOrOrg} ({q.productsRequested}) •{" "}
-                      <span className="font-semibold">{q.status}</span>
+                      <h3 className="font-display font-bold text-lg text-brand-navy">
+                        Supplier Account: {selectedSupplier.name}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {selectedSupplier.category} • {selectedSupplier.phone} •{" "}
+                        {selectedSupplier.email}
+                      </p>
                     </div>
-                    <div className="text-[11px] text-slate-600">
-                      Linked Account:{" "}
-                      {linkedCust ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedCustomerId(linkedCust.id);
-                            setActiveTab("customers");
-                          }}
-                          className="font-bold text-brand-azure hover:underline"
-                        >
-                          {linkedCust.fullName} ({linkedCust.email}) →
-                        </button>
-                      ) : (
-                        <span>Guest ({q.email})</span>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="number"
-                        placeholder="Quote KSh"
-                        value={quoteAmounts[q.quoteRef] || ""}
-                        onChange={(e) =>
-                          setQuoteAmounts((prev) => ({
-                            ...prev,
-                            [q.quoteRef]: e.target.value,
-                          }))
-                        }
-                        className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs w-32"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const val = Number(quoteAmounts[q.quoteRef]);
-                          if (val > 0) respondToQuote(q.quoteRef, val);
-                        }}
-                        className="px-3 py-1 rounded-lg bg-brand-navy text-white text-[11px] font-semibold"
-                      >
-                        Send KSh Quote
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
-              <h2 className="font-display font-bold text-base text-brand-navy">
-                Service Orders &amp; Requests ({serviceRequests.length})
-              </h2>
-              {serviceRequests.map((s) => (
-                <div
-                  key={s.requestRef}
-                  className="p-3 rounded-xl bg-brand-cloud border border-slate-200 text-xs space-y-2"
-                >
-                  <div>
-                    <strong className="font-mono text-brand-azure">
-                      {s.requestRef}
-                    </strong>{" "}
-                    — {s.serviceTitle} ({s.customerOrOrg})
-                    {s.siteLat !== undefined && s.siteLng !== undefined && (
-                      <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                        Site GPS: {s.siteLat.toFixed(6)}, {s.siteLng.toFixed(6)} ({s.siteLocation})
+                    <div className="text-right">
+                      <div className="text-[10px] uppercase text-slate-400 font-bold">
+                        Total PO Spend
                       </div>
-                    )}
+                      <div className="font-display font-bold text-base text-brand-violet">
+                        {formatKES(
+                          purchaseOrders
+                            .filter((p) => p.supplierName === selectedSupplier.name)
+                            .reduce((s, p) => s + p.costKES, 0)
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      value={s.status}
-                      onChange={(e) =>
-                        updateServiceRequestStatus(
-                          s.requestRef,
-                          e.target.value as typeof s.status
-                        )
-                      }
-                      className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                    >
-                      <option value="Pending Technical Assessment">Pending Technical Assessment</option>
-                      <option value="Quoted">Quoted</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Completed">Completed</option>
-                      <option value="Cancelled">Cancelled</option>
-                    </select>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      createPurchaseOrder({
+                        supplierName: selectedSupplier.name,
+                        orderRef: poOrderRef,
+                        itemsSummary: poItems,
+                        costKES: Number(poCost) || 0,
+                      });
+                      setPoOrderRef("");
+                      setPoItems("");
+                      setPoCost("");
+                    }}
+                    className="p-4 rounded-xl bg-brand-cloud border border-slate-200 space-y-2.5"
+                  >
+                    <div className="text-xs font-bold text-brand-navy">
+                      Issue Purchase Order to {selectedSupplier.name}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        required
+                        value={poOrderRef}
+                        onChange={(e) => setPoOrderRef(e.target.value)}
+                        placeholder="Customer Order Ref (GLW-ORD-...)"
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                      />
+                      <input
+                        required
+                        type="number"
+                        value={poCost}
+                        onChange={(e) => setPoCost(e.target.value)}
+                        placeholder="Supplier Cost (KES)"
+                        className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                      />
+                    </div>
+                    <input
+                      required
+                      value={poItems}
+                      onChange={(e) => setPoItems(e.target.value)}
+                      placeholder="Items & Quantities to Source"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
                     <button
-                      type="button"
-                      onClick={() => approveServiceDocuments(s.requestRef, !s.documentsApproved)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                        s.documentsApproved
-                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                          : "bg-brand-navy text-white"
-                      }`}
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
                     >
-                      {s.documentsApproved
-                        ? "✓ Service Docs Approved"
-                        : "Approve Invoice, Receipt & Delivery Note"}
+                      Issue Supplier Purchase Order
                     </button>
-                    {s.siteLat !== undefined && s.siteLng !== undefined && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateServiceRequestTracking(s.requestRef, {
-                            lat: s.siteLat!,
-                            lng: s.siteLng!,
-                            label: `Technician On-Site at ${s.siteLocation}`,
-                          })
-                        }
-                        className="px-2.5 py-1 rounded-lg bg-brand-azure text-white text-[11px] font-semibold"
-                      >
-                        Mark Technician On-Site
-                      </button>
-                    )}
+                  </form>
+
+                  <div className="space-y-2.5">
+                    <h4 className="font-display font-bold text-sm text-brand-navy">
+                      Purchase Orders &amp; Fulfilment Records (
+                      {
+                        purchaseOrders.filter(
+                          (p) => p.supplierName === selectedSupplier.name
+                        ).length
+                      }
+                      )
+                    </h4>
+                    {purchaseOrders
+                      .filter((p) => p.supplierName === selectedSupplier.name)
+                      .map((po) => (
+                        <div
+                          key={po.poRef}
+                          className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div>
+                            <strong className="font-mono text-brand-violet">
+                              {po.poRef}
+                            </strong>{" "}
+                            • Order: {po.orderRef} • {po.itemsSummary} (
+                            <strong>{formatKES(po.costKES)}</strong>)
+                          </div>
+                          <select
+                            value={po.status}
+                            onChange={(e) =>
+                              updatePurchaseOrderStatus(
+                                po.poRef,
+                                e.target.value as typeof po.status
+                              )
+                            }
+                            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                          >
+                            <option value="Issued">Issued</option>
+                            <option value="Confirmed by Supplier">
+                              Confirmed by Supplier
+                            </option>
+                            <option value="Received">Received</option>
+                          </select>
+                        </div>
+                      ))}
                   </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
-              <h2 className="font-display font-bold text-base text-brand-navy">
-                Contact Enquiries ({enquiries.length})
-              </h2>
-              {enquiries.map((e) => (
-                <div
-                  key={e.enquiryRef}
-                  className="p-3 rounded-xl bg-brand-cloud text-xs"
-                >
-                  <strong className="font-mono text-brand-navy">
-                    {e.enquiryRef}
-                  </strong>{" "}
-                  — {e.type}: {e.subject} ({e.fullName})
-                </div>
-              ))}
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
-              <h2 className="font-display font-bold text-base text-brand-navy">
-                Return Requests ({returnRequests.length})
-              </h2>
-              {returnRequests.map((r) => (
-                <div
-                  key={r.returnRef}
-                  className="p-3 rounded-xl bg-brand-cloud text-xs"
-                >
-                  <strong className="font-mono text-brand-red">
-                    {r.returnRef}
-                  </strong>{" "}
-                  — {r.orderRef}: {r.productName}
-                </div>
-              ))}
+                </>
+              ) : (
+                <p className="text-sm text-slate-500">
+                  Select a supplier account on the left.
+                </p>
+              )}
             </div>
           </div>
         )}
