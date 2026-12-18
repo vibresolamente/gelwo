@@ -785,9 +785,14 @@ export default function AdminPortalPage() {
                                 selectedCustomer.email.toLowerCase()
                           )
                           .map((q) => (
-                            <div key={q.quoteRef} className="p-2 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                            <div key={q.quoteRef} className="p-2.5 rounded-lg bg-white border border-slate-200 space-y-1.5">
                               <div className="font-mono text-brand-azure font-bold">
                                 {q.quoteRef} — {q.status}
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                <strong>Items:</strong> {q.productsRequested} ({q.quantities})<br />
+                                <strong>Specs:</strong> {q.specifications}<br />
+                                <strong>Delivery:</strong> {q.deliveryLocation} • <strong>Date:</strong> {q.expectedDate}
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <button

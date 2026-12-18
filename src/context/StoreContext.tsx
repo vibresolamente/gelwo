@@ -50,6 +50,8 @@ export interface SubmittedOrder {
   deliveryInstructions?: string;
   fulfilmentMethod: "delivery" | "collection";
   paymentPreference: "Cash on Delivery" | "Bank Transfer (KCB – Acc 1335480404)";
+  deliveryLat?: number;
+  deliveryLng?: number;
   items: CartItem[];
   subtotalKES: number;
   deliveryFeeKES: number;
@@ -97,6 +99,8 @@ export interface SubmittedServiceRequest {
   phone: string;
   email: string;
   siteLocation: string;
+  siteLat?: number;
+  siteLng?: number;
   preferredDate: string;
   scopeDescription: string;
   status: ServiceRequestStatus;
@@ -589,6 +593,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
+        if (Array.isArray(d.quotations) && d.quotations.length > 0) {
+          setQuotes(
+            d.quotations.map((q: Record<string, unknown>) => ({
+              quoteRef: String(q.quote_ref),
+              createdAt: String(q.created_at),
+              customerId: q.customer_id ? String(q.customer_id) : undefined,
+              customerOrOrg: String(q.customer_or_org),
+              contactPerson: String(q.contact_person),
+              phone: String(q.phone),
+              email: String(q.email),
+              productsRequested: String(q.products_requested),
+              quantities: String(q.quantities),
+              specifications: String(q.specifications),
+              deliveryLocation: String(q.delivery_location),
+              expectedDate: String(q.expected_date),
+              quotedAmountKES: q.quoted_amount_kes ? Number(q.quoted_amount_kes) : undefined,
+              status: (q.status as SubmittedQuote["status"]) || "Pending Supplier Review",
+            }))
+          );
+        }
         if (Array.isArray(d.deliveryNotes) && d.deliveryNotes.length > 0) {
           setDeliveryNotes(
             d.deliveryNotes.map((dn: Record<string, unknown>) => ({
@@ -912,6 +936,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       status: "Pending Supplier Review",
     };
     setQuotes((prev) => [newQuote, ...prev]);
+    syncToSupabase("upsert", "quotations", {
+      record: {
+        quote_ref: newQuote.quoteRef,
+        customer_id: newQuote.customerId || null,
+        customer_or_org: newQuote.customerOrOrg,
+        contact_person: newQuote.contactPerson,
+        phone: newQuote.phone,
+        email: newQuote.email,
+        products_requested: newQuote.productsRequested,
+        quantities: newQuote.quantities,
+        specifications: newQuote.specifications,
+        delivery_location: newQuote.deliveryLocation,
+        expected_date: newQuote.expectedDate,
+        status: newQuote.status,
+      },
+    });
     return newQuote;
   };
 

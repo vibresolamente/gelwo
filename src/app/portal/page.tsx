@@ -692,6 +692,42 @@ export default function CustomerPortalPage() {
                           </div>
                         </div>
 
+                        {/* Admin-Uploaded Documents Linked to This Order */}
+                        {deliveryNotes.filter(
+                          (dn) =>
+                            dn.orderRef === ord.orderRef ||
+                            (!dn.orderRef &&
+                              (dn.customerId === customer.id ||
+                                dn.customerName.toLowerCase() === customer.fullName.toLowerCase()))
+                        ).length > 0 && (
+                          <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                            <div className="text-[11px] font-bold text-brand-navy">
+                              Uploaded Documents from Admin:
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {deliveryNotes
+                                .filter(
+                                  (dn) =>
+                                    dn.orderRef === ord.orderRef ||
+                                    (!dn.orderRef &&
+                                      (dn.customerId === customer.id ||
+                                        dn.customerName.toLowerCase() === customer.fullName.toLowerCase()))
+                                )
+                                .map((dn) => (
+                                  <a
+                                    key={dn.id}
+                                    href={dn.fileDataUrl}
+                                    download={dn.fileName}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    {dn.docType}: {dn.fileName}
+                                  </a>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Live Map Order Tracking with Route Line (Origin -> Current -> Destination) */}
                         {ord.tracking && (
                           <div className="mt-3 pt-3 border-t border-slate-200 space-y-3">

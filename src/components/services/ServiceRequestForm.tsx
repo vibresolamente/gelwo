@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Wrench } from "lucide-react";
+import LocationPickerMap from "@/components/maps/LocationPickerMap";
 import { useStore, SubmittedServiceRequest } from "@/context/StoreContext";
 
 interface ServiceRequestFormProps {
@@ -21,6 +22,8 @@ export default function ServiceRequestForm({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [siteLocation, setSiteLocation] = useState("");
+  const [siteLat, setSiteLat] = useState(0.268965);
+  const [siteLng, setSiteLng] = useState(34.750483);
   const [preferredDate, setPreferredDate] = useState("");
   const [scopeDescription, setScopeDescription] = useState("");
   const [submitted, setSubmitted] = useState<SubmittedServiceRequest | null>(
@@ -40,6 +43,8 @@ export default function ServiceRequestForm({
       phone,
       email,
       siteLocation,
+      siteLat,
+      siteLng,
       preferredDate,
       scopeDescription,
     });
@@ -205,6 +210,16 @@ export default function ServiceRequestForm({
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
         />
       </div>
+
+      <LocationPickerMap
+        lat={siteLat}
+        lng={siteLng}
+        onChange={(la, ln) => {
+          setSiteLat(la);
+          setSiteLng(ln);
+        }}
+        label="Pin Exact Service Site Coordinates on Map"
+      />
 
       <button
         type="submit"

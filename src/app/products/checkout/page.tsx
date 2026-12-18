@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck, ArrowRight } from "lucide-react";
 import StoreHeaderStrip from "@/components/store/StoreHeaderStrip";
+import LocationPickerMap from "@/components/maps/LocationPickerMap";
 import { useStore, SubmittedOrder } from "@/context/StoreContext";
 import { formatKES } from "@/data/company";
 
@@ -31,6 +32,8 @@ export default function CheckoutPage() {
   const [estate, setEstate] = useState("");
   const [street, setStreet] = useState("");
   const [deliveryInstructions, setDeliveryInstructions] = useState("");
+  const [deliveryLat, setDeliveryLat] = useState(0.268965);
+  const [deliveryLng, setDeliveryLng] = useState(34.750483);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [submittedOrder, setSubmittedOrder] = useState<SubmittedOrder | null>(
@@ -66,6 +69,8 @@ export default function CheckoutPage() {
       deliveryInstructions: deliveryInstructions || undefined,
       fulfilmentMethod,
       paymentPreference,
+      deliveryLat,
+      deliveryLng,
       items: cart,
       subtotalKES: cartSubtotalKES,
       deliveryFeeKES,
@@ -352,6 +357,16 @@ export default function CheckoutPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
+
+              <LocationPickerMap
+                lat={deliveryLat}
+                lng={deliveryLng}
+                onChange={(la, ln) => {
+                  setDeliveryLat(la);
+                  setDeliveryLng(ln);
+                }}
+                label="Select Exact Delivery Place & Coordinates on Map"
+              />
 
               {/* Preferred Payment Method */}
               <div>
