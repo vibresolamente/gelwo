@@ -1215,6 +1215,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       return [withDate, ...prev];
     });
+    syncToSupabase("upsert", "customers", {
+      record: {
+        id: withDate.id,
+        account_type: withDate.accountType,
+        full_name: withDate.fullName,
+        organisation: withDate.organisation || null,
+        email: withDate.email,
+        phone: withDate.phone,
+      },
+    });
   };
 
   const logoutCustomer = () => setCustomer(null);
