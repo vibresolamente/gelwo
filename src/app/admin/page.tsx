@@ -163,6 +163,7 @@ export default function AdminPortalPage() {
   const [newProdDesc, setNewProdDesc] = useState("");
   const [newProdSpecs, setNewProdSpecs] = useState("");
   const [newProdImg, setNewProdImg] = useState<string>("");
+  const [uploadingProdImg, setUploadingProdImg] = useState(false);
 
   // Service Category & Detailed Service forms
   const [newSrvCatName, setNewSrvCatName] = useState("");
@@ -178,6 +179,7 @@ export default function AdminPortalPage() {
   const [newSrvSubServices, setNewSrvSubServices] = useState("");
   const [newSrvDeliverables, setNewSrvDeliverables] = useState("");
   const [newSrvImg, setNewSrvImg] = useState<string>("");
+  const [uploadingSrvImg, setUploadingSrvImg] = useState(false);
 
   const [quoteAmounts, setQuoteAmounts] = useState<Record<string, string>>({});
   const [promoCodeInput, setPromoCodeInput] = useState("");
@@ -1266,24 +1268,44 @@ export default function AdminPortalPage() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label className="text-xs text-slate-600 flex items-center gap-2">
-                    <span className="font-semibold">Upload Product Picture:</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        setNewProdImg(await uploadToStorage(f, "product-media", "products"));
-                      }}
-                      className="text-xs"
-                    />
-                  </label>
+                  <div className="flex items-center gap-3">
+                    <label className="text-xs text-slate-600 flex items-center gap-2">
+                      <span className="font-semibold">Upload Product Picture:</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          setUploadingProdImg(true);
+                          const url = await uploadToStorage(f, "product-media", "products");
+                          setNewProdImg(url);
+                          setUploadingProdImg(false);
+                        }}
+                        className="text-xs"
+                      />
+                    </label>
+                    {uploadingProdImg && (
+                      <span className="text-xs text-brand-violet font-semibold">Uploading...</span>
+                    )}
+                    {newProdImg && !uploadingProdImg && (
+                      <img
+                        src={newProdImg}
+                        alt="Preview"
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                      />
+                    )}
+                  </div>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                    disabled={uploadingProdImg}
+                    className="px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
                   >
-                    {editingProdId ? "Save Product Changes" : "+ Publish Product"}
+                    {uploadingProdImg
+                      ? "Uploading Picture..."
+                      : editingProdId
+                      ? "Save Product Changes"
+                      : "+ Publish Product"}
                   </button>
                 </div>
               </form>
@@ -1539,24 +1561,44 @@ export default function AdminPortalPage() {
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label className="text-xs text-slate-600 flex items-center gap-2">
-                    <span className="font-semibold">Upload Service Picture:</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        setNewSrvImg(await uploadToStorage(f, "product-media", "services"));
-                      }}
-                      className="text-xs"
-                    />
-                  </label>
+                  <div className="flex items-center gap-3">
+                    <label className="text-xs text-slate-600 flex items-center gap-2">
+                      <span className="font-semibold">Upload Service Picture:</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          setUploadingSrvImg(true);
+                          const url = await uploadToStorage(f, "product-media", "services");
+                          setNewSrvImg(url);
+                          setUploadingSrvImg(false);
+                        }}
+                        className="text-xs"
+                      />
+                    </label>
+                    {uploadingSrvImg && (
+                      <span className="text-xs text-brand-violet font-semibold">Uploading...</span>
+                    )}
+                    {newSrvImg && !uploadingSrvImg && (
+                      <img
+                        src={newSrvImg}
+                        alt="Preview"
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                      />
+                    )}
+                  </div>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                    disabled={uploadingSrvImg}
+                    className="px-5 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold disabled:opacity-50"
                   >
-                    {editingSrvSlug ? "Save Service Changes" : "+ Publish Service"}
+                    {uploadingSrvImg
+                      ? "Uploading Picture..."
+                      : editingSrvSlug
+                      ? "Save Service Changes"
+                      : "+ Publish Service"}
                   </button>
                 </div>
               </form>
