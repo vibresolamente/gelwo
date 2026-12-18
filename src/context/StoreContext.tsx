@@ -513,6 +513,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
+        if (Array.isArray(d.products) && d.products.length > 0) {
+          setCatalogProducts(
+            d.products.map((p: Record<string, unknown>) => ({
+              id: String(p.id),
+              sku: String(p.sku),
+              name: String(p.name),
+              categorySlug: String(p.category_slug || "general-supplies"),
+              categoryName: String(p.category_name || "General Supplies"),
+              subcategory: String(p.category_name || "Standard"),
+              brand: String(p.brand || "Verified Brand"),
+              model: String(p.model || "Standard"),
+              priceKES: p.price_kes !== null && p.price_kes !== undefined ? Number(p.price_kes) : null,
+              isIndicativePrice: Boolean(p.is_indicative_price ?? true),
+              directOrderEnabled: Boolean(p.direct_order_enabled ?? true),
+              quoteEnabled: Boolean(p.quote_enabled ?? true),
+              supplierStatus: (p.supplier_status as StoreProduct["supplierStatus"]) || "Supplier Available",
+              fulfilmentEstimate: String(p.fulfilment_estimate || "2–4 Business Days"),
+              warranty: String(p.warranty || "12 Months Warranty"),
+              stockQuantity: Number(p.stock_quantity ?? 0),
+              trackingNumber: String(p.tracking_number || ""),
+              shortDescription: String(p.description || "").slice(0, 120),
+              description: String(p.description || ""),
+              specifications: (p.specifications as { label: string; value: string }[]) || [],
+              imageDataUrl: p.image_data_url ? String(p.image_data_url) : undefined,
+              accent: "violet",
+            }))
+          );
+        }
+        if (Array.isArray(d.services) && d.services.length > 0) {
+          setCatalogServices(
+            d.services.map((s: Record<string, unknown>) => ({
+              slug: String(s.slug),
+              number: String(s.number || "01"),
+              title: String(s.title),
+              categorySlug: s.category_slug ? String(s.category_slug) : undefined,
+              categoryName: s.category_name ? String(s.category_name) : undefined,
+              shortSummary: String(s.overview || "").slice(0, 120),
+              overview: String(s.overview || ""),
+              subServices: (s.sub_services as string[]) || [],
+              deliverables: (s.deliverables as string[]) || [],
+              engagementModel: String(s.engagement_model || "Custom KSh Quote"),
+              imageDataUrl: s.image_data_url ? String(s.image_data_url) : undefined,
+              accent: "azure",
+            }))
+          );
+        }
         if (Array.isArray(d.promoCodes) && d.promoCodes.length > 0) {
           setPromoCodes(
             d.promoCodes.map((p: Record<string, unknown>) => ({
@@ -976,7 +1022,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addCatalogProduct = (product: Omit<StoreProduct, "id">) => {
     const id = `prod-${Date.now()}`;
-    setCatalogProducts((prev) => [{ ...product, id }, ...prev]);
+    const created: StoreProduct = { ...product, id };
+    setCatalogProducts((prev) => [created, ...prev]);
+    syncToSupabase("upsert", "products", {
+      record: {
+        id: created.id,
+        sku: created.sku,
+        name: created.name,
+        category_slug: created.categorySlug,
+        category_name: created.categoryName,
+        brand: created.brand,
+        model: created.model,
+        price_kes: created.priceKES,
+        is_indicative_price: created.isIndicativePrice,
+        direct_order_enabled: created.directOrderEnabled,
+        quote_enabled: created.quoteEnabled,
+        supplier_status: created.supplierStatus,
+        fulfilment_estimate: created.fulfilmentEstimate,
+        warranty: created.warranty,
+        stock_quantity: created.stockQuantity,
+        tracking_number: created.trackingNumber,
+        description: created.description,
+        specifications: created.specifications,
+        image_data_url: created.imageDataUrl || null,
+      },
+    });
     addAudit("Admin", `Added product "${product.name}"`, product.sku);
   };
 
@@ -985,7 +1055,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updates: Partial<StoreProduct>
   ) => {
     setCatalogProducts((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, ...updates } : p))
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        const updated = { ...p, ...updates };
+        syncToSupabase("upsert", "products", {
+          record: {
+            id: updated.id,
+            sku: updated.sku,
+            name: updated.name,
+            category_slug: updated.categorySlug,
+            category_name: updated.categoryName,
+            brand: updated.brand,
+            model: updated.model,
+            price_kes: updated.priceKES,
+            stock_quantity: updated.stockQuantity,
+            tracking_number: updated.trackingNumber,
+            fulfilment_estimate: updated.fulfilmentEstimate,
+            warranty: updated.warranty,
+            description: updated.description,
+            image_data_url: updated.imageDataUrl || null,
+          },
+        });
+        return updated;
+      })
     );
     addAudit("Admin", "Edited product details", productId);
   };
@@ -1052,6 +1144,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addCatalogService = (service: ServiceDivision) => {
     setCatalogServices((prev) => [service, ...prev]);
+    syncToSupabase("upsert", "services", {
+      record: {
+        slug: service.slug,
+        number: service.number,
+        title: service.title,
+        category_slug: service.categorySlug || null,
+        category_name: service.categoryName || null,
+        overview: service.overview,
+        sub_services: service.subServices,
+        deliverables: service.deliverables,
+        engagement_model: service.engagementModel,
+        image_data_url: service.imageDataUrl || null,
+      },
+    });
     addAudit("Admin", `Added service "${service.title}"`, service.slug);
   };
 
@@ -1060,7 +1166,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updates: Partial<ServiceDivision>
   ) => {
     setCatalogServices((prev) =>
-      prev.map((s) => (s.slug === slug ? { ...s, ...updates } : s))
+      prev.map((s) => {
+        if (s.slug !== slug) return s;
+        const updated = { ...s, ...updates };
+        syncToSupabase("upsert", "services", {
+          record: {
+            slug: updated.slug,
+            number: updated.number,
+            title: updated.title,
+            category_slug: updated.categorySlug || null,
+            category_name: updated.categoryName || null,
+            overview: updated.overview,
+            sub_services: updated.subServices,
+            deliverables: updated.deliverables,
+            engagement_model: updated.engagementModel,
+            image_data_url: updated.imageDataUrl || null,
+          },
+        });
+        return updated;
+      })
     );
     addAudit("Admin", "Edited service details", slug);
   };
