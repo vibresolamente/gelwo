@@ -78,12 +78,14 @@ export interface SubmittedQuote {
   quotedAmountKES?: number;
   quotationFileName?: string;
   quotationFileUrl?: string;
-  status: "Pending Supplier Review" | "Quoted - Awaiting Customer" | "Accepted";
+  status: "Pending Supplier Review" | "Quoted - Awaiting Customer" | "Accepted" | "Declined";
 }
 
 export type ServiceRequestStatus =
   | "Pending Technical Assessment"
   | "Quoted"
+  | "Accepted"
+  | "Declined"
   | "In Progress"
   | "Completed"
   | "Cancelled";
@@ -147,7 +149,7 @@ export interface ReturnRequest {
   productName: string;
   reason: string;
   description: string;
-  status: "Under Review";
+  status: "Under Review" | "Approved" | "Rejected" | "Refunded";
 }
 
 export interface SupportTicket {
@@ -176,6 +178,15 @@ export interface CustomerMessage {
   customerId: string;
   customerName: string;
   sender: "customer" | "admin";
+  text: string;
+  timestamp: string;
+}
+
+export interface SupplierMessage {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  sender: "admin" | "supplier";
   text: string;
   timestamp: string;
 }
@@ -249,6 +260,7 @@ interface StoreContextValue {
   supportTickets: SupportTicket[];
   deliveryNotes: DeliveryNoteRecord[];
   customerMessages: CustomerMessage[];
+  supplierMessages: SupplierMessage[];
   suppliers: SupplierRecord[];
   purchaseOrders: PurchaseOrderRecord[];
   auditLogs: AuditLogEntry[];
@@ -296,6 +308,7 @@ interface StoreContextValue {
   respondToQuote: (quoteRef: string, quotedAmountKES: number) => void;
   uploadQuoteDocument: (quoteRef: string, fileName: string, fileUrl: string) => void;
   acceptQuote: (quoteRef: string) => void;
+  declineQuote: (quoteRef: string) => void;
   submitServiceRequest: (
     reqData: Omit<SubmittedServiceRequest, "requestRef" | "createdAt" | "status">
   ) => SubmittedServiceRequest;
@@ -308,6 +321,13 @@ interface StoreContextValue {
     tracking: Omit<OrderTracking, "updatedAt">
   ) => void;
   approveServiceDocuments: (requestRef: string, approved: boolean) => void;
+  updateReturnStatus: (returnRef: string, status: ReturnRequest["status"]) => void;
+  sendSupplierMessage: (
+    supplierId: string,
+    supplierName: string,
+    sender: "admin" | "supplier",
+    text: string
+  ) => void;
   submitEnquiry: (
     enqData: Omit<SubmittedEnquiry, "enquiryRef" | "createdAt" | "status">
   ) => SubmittedEnquiry;
@@ -450,6 +470,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
   const [deliveryNotes, setDeliveryNotes] = useState<DeliveryNoteRecord[]>([]);
   const [customerMessages, setCustomerMessages] = useState<CustomerMessage[]>([]);
+  const [supplierMessages, setSupplierMessages] = useState<SupplierMessage[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>(DEFAULT_SUPPLIERS);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -1049,6 +1070,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Customer", "Accepted quotation", quoteRef);
   };
 
+  const declineQuote = (quoteRef: string) => {
+    setQuotes((prev) =>
+      prev.map((q) => {
+        if (q.quoteRef !== quoteRef) return q;
+        syncToSupabase("upsert", "quotations", {
+          record: { quote_ref: q.quoteRef, status: "Declined" },
+        });
+        return { ...q, status: "Declined" };
+      })
+    );
+    addAudit("Customer", "Declined quotation", quoteRef);
+  };
+
   const approveOrderDocuments = (orderRef: string, approved: boolean) => {
     setOrders((prev) =>
       prev.map((o) => {
@@ -1242,6 +1276,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCustomerAccount = (customerId: string) => {
     setCustomers((prev) => prev.filter((c) => c.id !== customerId));
+    syncToSupabase("delete", "customers", { matchColumn: "id", matchValue: customerId });
     if (customer?.id === customerId) {
       setCustomer(null);
     }
@@ -1267,6 +1302,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     setReturnRequests((prev) => [newRet, ...prev]);
     return newRet;
+  };
+
+  const updateReturnStatus = (
+    returnRef: string,
+    status: ReturnRequest["status"]
+  ) => {
+    setReturnRequests((prev) =>
+      prev.map((r) => (r.returnRef === returnRef ? { ...r, status } : r))
+    );
+    addAudit("Admin", `Updated return status to "${status}"`, returnRef);
+  };
+
+  const sendSupplierMessage = (
+    supplierId: string,
+    supplierName: string,
+    sender: "admin" | "supplier",
+    text: string
+  ) => {
+    if (!text.trim()) return;
+    setSupplierMessages((prev) => [
+      ...prev,
+      {
+        id: `smsg-${Date.now()}`,
+        supplierId,
+        supplierName,
+        sender,
+        text: text.trim(),
+        timestamp: new Date().toISOString(),
+      },
+    ]);
   };
 
   const submitSupportTicket = (
@@ -1716,6 +1781,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         supportTickets,
         deliveryNotes,
         customerMessages,
+        supplierMessages,
         suppliers,
         purchaseOrders,
         auditLogs,
@@ -1751,10 +1817,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         respondToQuote,
         uploadQuoteDocument,
         acceptQuote,
+        declineQuote,
         submitServiceRequest,
         updateServiceRequestStatus,
         updateServiceRequestTracking,
         approveServiceDocuments,
+        updateReturnStatus,
+        sendSupplierMessage,
         submitEnquiry,
         loginCustomer,
         logoutCustomer,

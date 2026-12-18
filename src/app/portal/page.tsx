@@ -68,8 +68,10 @@ export default function CustomerPortalPage() {
     submitSupportTicket,
     sendCustomerMessage,
     updateOrderStatus,
+    updateServiceRequestStatus,
     submitQuote,
     acceptQuote,
+    declineQuote,
   } = useStore();
   const [mpesaNotice, setMpesaNotice] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState("");
@@ -847,6 +849,24 @@ export default function CustomerPortalPage() {
                         </div>
 
                         <div className="flex flex-wrap gap-2">
+                          {srv.status === "Quoted" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => updateServiceRequestStatus(srv.requestRef, "Accepted")}
+                                className="px-3 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                              >
+                                Accept Service Quote
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateServiceRequestStatus(srv.requestRef, "Declined")}
+                                className="px-3 py-1.5 rounded-xl bg-red-50 text-brand-red border border-red-200 text-xs font-semibold"
+                              >
+                                Decline
+                              </button>
+                            </>
+                          )}
                           {srv.documentsApproved ? (
                             <>
                               <button
@@ -1038,13 +1058,22 @@ export default function CustomerPortalPage() {
                               Quoted Amount: {formatKES(q.quotedAmountKES)}
                             </span>
                             {q.status === "Quoted - Awaiting Customer" && (
-                              <button
-                                type="button"
-                                onClick={() => acceptQuote(q.quoteRef)}
-                                className="px-3.5 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
-                              >
-                                Accept Quotation
-                              </button>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => acceptQuote(q.quoteRef)}
+                                  className="px-3.5 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                                >
+                                  Accept Quotation
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => declineQuote(q.quoteRef)}
+                                  className="px-3.5 py-1.5 rounded-xl bg-red-50 text-brand-red border border-red-200 text-xs font-semibold"
+                                >
+                                  Decline
+                                </button>
+                              </div>
                             )}
                           </div>
                         )}

@@ -69,6 +69,7 @@ export default function AdminPortalPage() {
     customers,
     deliveryNotes,
     customerMessages,
+    supplierMessages,
     suppliers,
     purchaseOrders,
     auditLogs,
@@ -83,6 +84,8 @@ export default function AdminPortalPage() {
     sendDeliveryNote,
     deleteDeliveryNote,
     sendCustomerMessage,
+    sendSupplierMessage,
+    updateReturnStatus,
     addSupplier,
     deleteSupplier,
     toggleSupplierActive,
@@ -133,6 +136,7 @@ export default function AdminPortalPage() {
   );
 
   const [adminChatText, setAdminChatText] = useState("");
+  const [supplierChatText, setSupplierChatText] = useState("");
   const [dnDocType, setDnDocType] = useState<
     "DELIVERY_NOTE" | "INVOICE" | "RECEIPT"
   >("DELIVERY_NOTE");
@@ -1324,8 +1328,28 @@ export default function AdminPortalPage() {
                         </div>
                       ))}
                       {custReturns.map((r) => (
-                        <div key={r.returnRef} className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs">
-                          <strong className="text-brand-red">{r.returnRef}</strong> ({r.orderRef}) — {r.productName}: {r.reason}
+                        <div
+                          key={r.returnRef}
+                          className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div>
+                            <strong className="text-brand-red">{r.returnRef}</strong> ({r.orderRef}) — {r.productName}: {r.reason}
+                          </div>
+                          <select
+                            value={r.status}
+                            onChange={(e) =>
+                              updateReturnStatus(
+                                r.returnRef,
+                                e.target.value as typeof r.status
+                              )
+                            }
+                            className="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs font-semibold"
+                          >
+                            <option value="Under Review">Under Review</option>
+                            <option value="Approved">Approved</option>
+                            <option value="Rejected">Rejected</option>
+                            <option value="Refunded">Refunded</option>
+                          </select>
                         </div>
                       ))}
                     </div>
@@ -2404,6 +2428,62 @@ export default function AdminPortalPage() {
                           </select>
                         </div>
                       ))}
+                  </div>
+
+                  {/* Direct Admin <-> Supplier Communication */}
+                  <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                    <div className="flex items-center gap-2 font-display font-bold text-sm text-brand-navy">
+                      <MessageSquare className="w-4 h-4 text-brand-azure" />
+                      Supplier Communication Log ({selectedSupplier.name})
+                    </div>
+                    <div className="max-h-40 overflow-y-auto space-y-1.5 p-3 rounded-xl bg-brand-cloud border border-slate-200">
+                      {supplierMessages.filter((m) => m.supplierId === selectedSupplier.id).length === 0 ? (
+                        <p className="text-xs text-slate-500 text-center py-3">
+                          No messages logged with this supplier yet.
+                        </p>
+                      ) : (
+                        supplierMessages
+                          .filter((m) => m.supplierId === selectedSupplier.id)
+                          .map((m) => (
+                            <div
+                              key={m.id}
+                              className="p-2 rounded-lg bg-white border border-slate-200 text-xs"
+                            >
+                              <span className="font-bold text-brand-navy">
+                                {m.sender === "admin" ? "GELWO Admin" : selectedSupplier.name}:
+                              </span>{" "}
+                              {m.text}
+                            </div>
+                          ))
+                      )}
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        sendSupplierMessage(
+                          selectedSupplier.id,
+                          selectedSupplier.name,
+                          "admin",
+                          supplierChatText
+                        );
+                        setSupplierChatText("");
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        required
+                        value={supplierChatText}
+                        onChange={(e) => setSupplierChatText(e.target.value)}
+                        placeholder={`Send PO / stock message to ${selectedSupplier.name}...`}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-semibold"
+                      >
+                        Send
+                      </button>
+                    </form>
                   </div>
                 </>
               ) : (
