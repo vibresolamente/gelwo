@@ -22,6 +22,7 @@ import {
   Download,
   Send,
   Navigation,
+  Heart,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatKES } from "@/data/company";
@@ -35,6 +36,7 @@ type PortalTab =
   | "services"
   | "payments"
   | "returns"
+  | "wishlist"
   | "support"
   | "profile";
 
@@ -50,6 +52,10 @@ export default function CustomerPortalPage() {
     supportTickets,
     deliveryNotes,
     customerMessages,
+    wishlistIds,
+    catalogProducts,
+    toggleWishlist,
+    addToCart,
     loginCustomer,
     logoutCustomer,
     updateCustomerProfile,
@@ -103,8 +109,22 @@ export default function CustomerPortalPage() {
   const [supMessage, setSupMessage] = useState("");
   const [supNotice, setSupNotice] = useState<string | null>(null);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      const res = await fetch("/api/customer/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "login", email, password, phone }),
+      });
+      const data = await res.json();
+      if (res.ok && data.profile) {
+        loginCustomer(data.profile);
+        return;
+      }
+    } catch {
+      // fallback below
+    }
     loginCustomer({
       id: `cust-${Date.now()}`,
       accountType: "Personal",
@@ -114,8 +134,30 @@ export default function CustomerPortalPage() {
     });
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      const res = await fetch("/api/customer/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "register",
+          accountType,
+          fullName,
+          organisation,
+          email,
+          phone,
+          password,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.profile) {
+        loginCustomer(data.profile);
+        return;
+      }
+    } catch {
+      // fallback below
+    }
     loginCustomer({
       id: `cust-${Date.now()}`,
       accountType,
@@ -443,6 +485,11 @@ export default function CustomerPortalPage() {
       id: "returns",
       label: `Returns (${returnRequests.length})`,
       icon: RotateCcw,
+    },
+    {
+      id: "wishlist",
+      label: `Wishlist (${wishlistIds.length})`,
+      icon: Heart,
     },
     { id: "support", label: "Support & Alerts", icon: Bell },
     { id: "profile", label: "Profile & Addresses", icon: User },
@@ -959,6 +1006,60 @@ export default function CustomerPortalPage() {
                         </span>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "wishlist" && (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+                <h2 className="font-display font-bold text-lg text-brand-navy">
+                  Saved Wishlist Items ({wishlistIds.length})
+                </h2>
+                {wishlistIds.length === 0 ? (
+                  <p className="text-sm text-slate-600">
+                    No saved products yet. Click the heart icon on any product
+                    in{" "}
+                    <Link href="/products" className="text-brand-violet font-semibold hover:underline">
+                      Products / Store
+                    </Link>{" "}
+                    to save it here.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {catalogProducts
+                      .filter((p) => wishlistIds.includes(p.id))
+                      .map((p) => (
+                        <div
+                          key={p.id}
+                          className="p-4 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col justify-between gap-3"
+                        >
+                          <div>
+                            <div className="font-bold text-sm text-brand-navy">{p.name}</div>
+                            <div className="text-xs text-brand-violet font-bold mt-1">
+                              {p.priceKES !== null ? formatKES(p.priceKES) : "Quote Only"}
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            {p.directOrderEnabled && p.priceKES !== null && (
+                              <button
+                                type="button"
+                                onClick={() => addToCart(p, 1)}
+                                className="px-3 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-semibold"
+                              >
+                                Add to Cart
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleWishlist(p.id)}
+                              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                   </div>
                 )}
               </div>

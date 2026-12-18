@@ -18,6 +18,9 @@ import {
   Upload,
   Navigation,
   MessageSquare,
+  AlertTriangle,
+  Tag,
+  Download,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { ORDER_STATUS_WORKFLOW, OrderStatus } from "@/data/storeCatalog";
@@ -33,7 +36,22 @@ type AdminTab =
   | "requests"
   | "audit";
 
-function readFileAsDataUrl(file: File): Promise<string> {
+async function uploadToStorage(
+  file: File,
+  bucket: "product-media" | "customer-documents",
+  folder: string
+): Promise<string> {
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("bucket", bucket);
+    fd.append("folder", folder);
+    const res = await fetch("/api/storage/upload", { method: "POST", body: fd });
+    const data = await res.json();
+    if (data?.ok && data?.url) return data.url;
+  } catch {
+    // fallback below
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
@@ -80,6 +98,10 @@ export default function AdminPortalPage() {
     deleteCatalogService,
     addServiceCategory,
     deleteServiceCategory,
+    promoCodes,
+    addPromoCode,
+    togglePromoCode,
+    deletePromoCode,
   } = useStore();
 
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
@@ -158,6 +180,9 @@ export default function AdminPortalPage() {
   const [newSrvImg, setNewSrvImg] = useState<string>("");
 
   const [quoteAmounts, setQuoteAmounts] = useState<Record<string, string>>({});
+  const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [promoTypeInput, setPromoTypeInput] = useState<"KES" | "PERCENT">("KES");
+  const [promoValueInput, setPromoValueInput] = useState("500");
 
   useEffect(() => {
     if (!isAdminAuthed) return;
@@ -376,6 +401,172 @@ export default function AdminPortalPage() {
                 </div>
               </div>
             </div>
+
+            {/* Low-Stock Alerts & CSV Financial/Inventory Export */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                  <AlertTriangle className="w-4 h-4 text-amber-500" />
+                  Low-Stock Alerts (Qty ≤ 3)
+                </div>
+                {catalogProducts.filter((p) => (p.stockQuantity ?? 0) <= 3).length === 0 ? (
+                  <p className="text-xs text-slate-500">All products have healthy stock levels.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {catalogProducts
+                      .filter((p) => (p.stockQuantity ?? 0) <= 3)
+                      .map((p) => (
+                        <div
+                          key={p.id}
+                          className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs flex justify-between items-center"
+                        >
+                          <span className="font-semibold text-brand-navy">{p.name}</span>
+                          <span className="font-bold text-amber-800">Qty: {p.stockQuantity ?? 0}</span>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-3">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                  <Download className="w-4 h-4 text-brand-emerald" />
+                  Financial &amp; Inventory Reports (CSV)
+                </div>
+                <p className="text-xs text-slate-600">
+                  Export KES sales orders or current inventory stock levels for accounting.
+                </p>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rows = [
+                        ["OrderRef", "Customer", "Phone", "TotalKES", "Payment", "Status"],
+                        ...orders.map((o) => [
+                          o.orderRef,
+                          o.fullName,
+                          o.phone,
+                          String(o.totalKES),
+                          o.paymentPreference,
+                          o.status,
+                        ]),
+                      ];
+                      const csv = rows.map((r) => r.join(",")).join("\n");
+                      const blob = new Blob([csv], { type: "text/csv" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = "gelwo-sales-report.csv";
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-semibold"
+                  >
+                    Export Sales CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rows = [
+                        ["SKU", "TrackingNumber", "Product", "Category", "StockQty", "PriceKES"],
+                        ...catalogProducts.map((p) => [
+                          p.sku,
+                          p.trackingNumber || "",
+                          `"${p.name}"`,
+                          p.categoryName,
+                          String(p.stockQuantity ?? 0),
+                          String(p.priceKES ?? "Quote"),
+                        ]),
+                      ];
+                      const csv = rows.map((r) => r.join(",")).join("\n");
+                      const blob = new Blob([csv], { type: "text/csv" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = "gelwo-inventory-report.csv";
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-brand-navy text-xs font-semibold"
+                  >
+                    Export Inventory CSV
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Promo Codes Manager */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+              <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                <Tag className="w-4 h-4 text-brand-violet" />
+                Promo Codes &amp; Flash Deals ({promoCodes.length})
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addPromoCode(promoCodeInput, promoTypeInput, Number(promoValueInput) || 0);
+                  setPromoCodeInput("");
+                }}
+                className="flex flex-wrap gap-2"
+              >
+                <input
+                  required
+                  value={promoCodeInput}
+                  onChange={(e) => setPromoCodeInput(e.target.value)}
+                  placeholder="Code (e.g. SOLAR2000)"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs uppercase"
+                />
+                <select
+                  value={promoTypeInput}
+                  onChange={(e) => setPromoTypeInput(e.target.value as "KES" | "PERCENT")}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-brand-cloud text-xs"
+                >
+                  <option value="KES">Fixed KSh</option>
+                  <option value="PERCENT">Percentage %</option>
+                </select>
+                <input
+                  required
+                  type="number"
+                  value={promoValueInput}
+                  onChange={(e) => setPromoValueInput(e.target.value)}
+                  placeholder="Value"
+                  className="px-3 py-2 rounded-xl border border-slate-200 text-xs w-28"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-brand-gradient text-white text-xs font-semibold"
+                >
+                  + Create Promo Code
+                </button>
+              </form>
+              <div className="flex flex-wrap gap-2">
+                {promoCodes.map((pc) => (
+                  <div
+                    key={pc.id}
+                    className="px-3 py-2 rounded-xl bg-brand-cloud border border-slate-200 text-xs flex items-center gap-2"
+                  >
+                    <strong className="font-mono text-brand-violet">{pc.code}</strong>
+                    <span>
+                      ({pc.discountType === "PERCENT" ? `${pc.discountValue}%` : formatKES(pc.discountValue)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => togglePromoCode(pc.id)}
+                      className="text-[11px] font-semibold text-brand-azure"
+                    >
+                      {pc.active ? "Active" : "Paused"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deletePromoCode(pc.id)}
+                      className="text-[11px] text-brand-red"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
@@ -579,7 +770,7 @@ export default function AdminPortalPage() {
                           onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            const dataUrl = await readFileAsDataUrl(f);
+                            const dataUrl = await uploadToStorage(f, "customer-documents", selectedCustomer.id);
                             setDnFile({ name: f.name, dataUrl });
                           }}
                           className="text-xs text-slate-600"
@@ -1083,7 +1274,7 @@ export default function AdminPortalPage() {
                       onChange={async (e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;
-                        setNewProdImg(await readFileAsDataUrl(f));
+                        setNewProdImg(await uploadToStorage(f, "product-media", "products"));
                       }}
                       className="text-xs"
                     />
@@ -1356,7 +1547,7 @@ export default function AdminPortalPage() {
                       onChange={async (e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;
-                        setNewSrvImg(await readFileAsDataUrl(f));
+                        setNewSrvImg(await uploadToStorage(f, "product-media", "services"));
                       }}
                       className="text-xs"
                     />

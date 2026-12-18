@@ -8,7 +8,9 @@ import { useStore, SubmittedOrder } from "@/context/StoreContext";
 import { formatKES } from "@/data/company";
 
 export default function CheckoutPage() {
-  const { cart, cartSubtotalKES, placeOrder } = useStore();
+  const { cart, cartSubtotalKES, placeOrder, promoCodes } = useStore();
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
 
   const [customerType, setCustomerType] = useState<"guest" | "registered">(
     "guest"
@@ -37,7 +39,15 @@ export default function CheckoutPage() {
 
   const deliveryFeeKES =
     cart.length === 0 ? 0 : fulfilmentMethod === "delivery" ? 500 : 0;
-  const totalKES = cartSubtotalKES + deliveryFeeKES;
+  const activePromo = promoCodes.find(
+    (p) => p.active && p.code === appliedPromoCode
+  );
+  const discountKES = activePromo
+    ? activePromo.discountType === "PERCENT"
+      ? Math.round((cartSubtotalKES * activePromo.discountValue) / 100)
+      : activePromo.discountValue
+    : 0;
+  const totalKES = Math.max(0, cartSubtotalKES + deliveryFeeKES - discountKES);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -412,6 +422,27 @@ export default function CheckoutPage() {
                 <div className="flex justify-between text-slate-600">
                   <span>Delivery / Collection</span>
                   <span>{formatKES(deliveryFeeKES)}</span>
+                </div>
+                {discountKES > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-semibold">
+                    <span>Promo ({appliedPromoCode})</span>
+                    <span>− {formatKES(discountKES)}</span>
+                  </div>
+                )}
+                <div className="flex gap-2 pt-2">
+                  <input
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value)}
+                    placeholder="Promo code (e.g. GELWO1000)"
+                    className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs uppercase"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setAppliedPromoCode(promoInput.trim().toUpperCase())}
+                    className="px-3 py-1.5 rounded-xl bg-brand-navy text-white text-xs font-semibold"
+                  >
+                    Apply
+                  </button>
                 </div>
                 <div className="flex justify-between font-display font-bold text-lg text-brand-navy pt-2 border-t border-slate-100">
                   <span>Payable (Upon Confirmation)</span>

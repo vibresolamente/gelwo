@@ -17,7 +17,7 @@ import { useStore } from "@/context/StoreContext";
 
 export default function Header() {
   const pathname = usePathname();
-  const { cartCount } = useStore();
+  const { cartCount, setIsCartDrawerOpen } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
@@ -65,10 +65,11 @@ export default function Header() {
               if (item.isPortal) {
                 return (
                   <div key={item.id} className="flex items-center gap-2 ml-2">
-                    <Link
-                      href="/products/cart"
+                    <button
+                      type="button"
+                      onClick={() => setIsCartDrawerOpen(true)}
                       className="relative inline-flex items-center justify-center p-2.5 rounded-xl border border-slate-200 text-brand-navy hover:border-brand-violet hover:text-brand-violet transition-colors"
-                      aria-label="Shopping Cart"
+                      aria-label="Open Shopping Cart"
                     >
                       <ShoppingCart className="w-4 h-4" />
                       {cartCount > 0 && (
@@ -76,7 +77,7 @@ export default function Header() {
                           {cartCount}
                         </span>
                       )}
-                    </Link>
+                    </button>
                     <Link
                       href={item.href}
                       className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-brand-gradient shadow-glow hover:opacity-95 transition-all ${

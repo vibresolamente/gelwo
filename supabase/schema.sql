@@ -8,6 +8,7 @@ create table if not exists customers (
   organisation text,
   email text unique not null,
   phone text not null,
+  password_hash text,
   created_at timestamptz default now()
 );
 
@@ -168,4 +169,23 @@ create table if not exists audit_logs (
   action text not null,
   target text not null,
   timestamp timestamptz default now()
+);
+
+create table if not exists promo_codes (
+  id text primary key,
+  code text unique not null,
+  discount_type text not null default 'KES',
+  discount_value numeric not null,
+  active boolean default true,
+  created_at timestamptz default now()
+);
+
+create table if not exists product_reviews (
+  id text primary key,
+  product_id text not null,
+  customer_name text not null,
+  rating int not null check (rating >= 1 and rating <= 5),
+  comment text not null,
+  verified_purchase boolean default false,
+  created_at timestamptz default now()
 );

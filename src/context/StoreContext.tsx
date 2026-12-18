@@ -199,6 +199,25 @@ export interface AuditLogEntry {
   target: string;
 }
 
+export interface PromoCodeRecord {
+  id: string;
+  code: string;
+  discountType: "KES" | "PERCENT";
+  discountValue: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ProductReviewRecord {
+  id: string;
+  productId: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  verifiedPurchase: boolean;
+  createdAt: string;
+}
+
 interface StoreContextValue {
   cart: CartItem[];
   cartCount: number;
@@ -221,6 +240,19 @@ interface StoreContextValue {
   catalogCategories: StoreCategory[];
   catalogServices: ServiceDivision[];
   serviceCategories: ServiceCategory[];
+  wishlistIds: string[];
+  compareIds: string[];
+  isCartDrawerOpen: boolean;
+  setIsCartDrawerOpen: (open: boolean) => void;
+  promoCodes: PromoCodeRecord[];
+  productReviews: ProductReviewRecord[];
+  toggleWishlist: (productId: string) => void;
+  toggleCompare: (productId: string) => void;
+  clearCompare: () => void;
+  addPromoCode: (code: string, discountType: "KES" | "PERCENT", discountValue: number) => void;
+  togglePromoCode: (id: string) => void;
+  deletePromoCode: (id: string) => void;
+  addProductReview: (productId: string, customerName: string, rating: number, comment: string) => void;
   addToCart: (product: StoreProduct, qty?: number) => void;
   updateQuantity: (productId: string, qty: number) => void;
   removeFromCart: (productId: string) => void;
@@ -314,6 +346,20 @@ const PRODUCTS_KEY = "gelwo_catalog_products_v1";
 const CATEGORIES_KEY = "gelwo_catalog_categories_v1";
 const CATALOG_SERVICES_KEY = "gelwo_catalog_services_v1";
 const SERVICE_CATEGORIES_KEY = "gelwo_service_categories_v1";
+const WISHLIST_KEY = "gelwo_wishlist_v1";
+const PROMOS_KEY = "gelwo_promo_codes_v1";
+const REVIEWS_KEY = "gelwo_product_reviews_v1";
+
+const DEFAULT_PROMOS: PromoCodeRecord[] = [
+  {
+    id: "promo-1",
+    code: "GELWO1000",
+    discountType: "KES",
+    discountValue: 1000,
+    active: true,
+    createdAt: "2026-01-01T08:00:00.000Z",
+  },
+];
 
 const DEFAULT_CUSTOMERS: CustomerProfile[] = [
   {
@@ -379,6 +425,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>(
     INITIAL_SERVICE_CATEGORIES
   );
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
+  const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>(DEFAULT_PROMOS);
+  const [productReviews, setProductReviews] = useState<ProductReviewRecord[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -406,11 +457,89 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       load(CATEGORIES_KEY, setCatalogCategories);
       load(CATALOG_SERVICES_KEY, setCatalogServices);
       load(SERVICE_CATEGORIES_KEY, setServiceCategories);
+      load(WISHLIST_KEY, setWishlistIds);
+      load(PROMOS_KEY, setPromoCodes);
+      load(REVIEWS_KEY, setProductReviews);
     } catch {
       // ignore storage errors
     } finally {
       setHydrated(true);
     }
+  }, []);
+
+  // Two-way Supabase hydration on mount
+  useEffect(() => {
+    fetch("/api/store/sync")
+      .then((r) => r.json())
+      .then((res) => {
+        if (!res?.connected || !res?.data) return;
+        const d = res.data;
+        if (Array.isArray(d.customers) && d.customers.length > 0) {
+          setCustomers(
+            d.customers.map((c: Record<string, unknown>) => ({
+              id: String(c.id),
+              accountType: (c.account_type as "Personal" | "Company") || "Personal",
+              fullName: String(c.full_name),
+              organisation: c.organisation ? String(c.organisation) : undefined,
+              email: String(c.email),
+              phone: String(c.phone),
+              createdAt: c.created_at ? String(c.created_at) : undefined,
+            }))
+          );
+        }
+        if (Array.isArray(d.orders) && d.orders.length > 0) {
+          setOrders(
+            d.orders.map((o: Record<string, unknown>) => ({
+              orderRef: String(o.order_ref),
+              createdAt: String(o.created_at),
+              customerId: o.customer_id ? String(o.customer_id) : undefined,
+              customerType: (o.customer_type as "guest" | "registered") || "guest",
+              fullName: String(o.full_name),
+              phone: String(o.phone),
+              email: String(o.email),
+              organisation: o.organisation ? String(o.organisation) : undefined,
+              county: String(o.county),
+              town: String(o.town),
+              estate: String(o.estate),
+              street: String(o.street),
+              fulfilmentMethod: (o.fulfilment_method as "delivery" | "collection") || "delivery",
+              paymentPreference: o.payment_preference as SubmittedOrder["paymentPreference"],
+              items: (o.items as CartItem[]) || [],
+              subtotalKES: Number(o.subtotal_kes) || 0,
+              deliveryFeeKES: Number(o.delivery_fee_kes) || 0,
+              totalKES: Number(o.total_kes) || 0,
+              status: o.status as OrderStatus,
+              tracking: (o.tracking as OrderTracking) || undefined,
+            }))
+          );
+        }
+        if (Array.isArray(d.promoCodes) && d.promoCodes.length > 0) {
+          setPromoCodes(
+            d.promoCodes.map((p: Record<string, unknown>) => ({
+              id: String(p.id),
+              code: String(p.code),
+              discountType: (p.discount_type as "KES" | "PERCENT") || "KES",
+              discountValue: Number(p.discount_value) || 0,
+              active: Boolean(p.active),
+              createdAt: String(p.created_at),
+            }))
+          );
+        }
+        if (Array.isArray(d.productReviews) && d.productReviews.length > 0) {
+          setProductReviews(
+            d.productReviews.map((r: Record<string, unknown>) => ({
+              id: String(r.id),
+              productId: String(r.product_id),
+              customerName: String(r.customer_name),
+              rating: Number(r.rating) || 5,
+              comment: String(r.comment),
+              verifiedPurchase: Boolean(r.verified_purchase),
+              createdAt: String(r.created_at),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -439,6 +568,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(CATEGORIES_KEY, JSON.stringify(catalogCategories));
       localStorage.setItem(CATALOG_SERVICES_KEY, JSON.stringify(catalogServices));
       localStorage.setItem(SERVICE_CATEGORIES_KEY, JSON.stringify(serviceCategories));
+      localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlistIds));
+      localStorage.setItem(PROMOS_KEY, JSON.stringify(promoCodes));
+      localStorage.setItem(REVIEWS_KEY, JSON.stringify(productReviews));
     } catch {
       // ignore storage quota errors
     }
@@ -462,6 +594,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     catalogCategories,
     catalogServices,
     serviceCategories,
+    wishlistIds,
+    promoCodes,
+    productReviews,
     hydrated,
   ]);
 
@@ -951,6 +1086,92 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Admin", "Deleted service category", id);
   };
 
+  const toggleWishlist = (productId: string) => {
+    setWishlistIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    );
+  };
+
+  const toggleCompare = (productId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) return prev.filter((id) => id !== productId);
+      if (prev.length >= 3) return [...prev.slice(1), productId];
+      return [...prev, productId];
+    });
+  };
+
+  const clearCompare = () => setCompareIds([]);
+
+  const addPromoCode = (
+    code: string,
+    discountType: "KES" | "PERCENT",
+    discountValue: number
+  ) => {
+    const newPromo: PromoCodeRecord = {
+      id: `promo-${Date.now()}`,
+      code: code.trim().toUpperCase(),
+      discountType,
+      discountValue,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    setPromoCodes((prev) => [newPromo, ...prev]);
+    syncToSupabase("upsert", "promo_codes", {
+      record: {
+        id: newPromo.id,
+        code: newPromo.code,
+        discount_type: newPromo.discountType,
+        discount_value: newPromo.discountValue,
+        active: newPromo.active,
+      },
+    });
+    addAudit("Admin", `Created promo code ${newPromo.code}`, newPromo.id);
+  };
+
+  const togglePromoCode = (id: string) => {
+    setPromoCodes((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, active: !p.active } : p))
+    );
+  };
+
+  const deletePromoCode = (id: string) => {
+    setPromoCodes((prev) => prev.filter((p) => p.id !== id));
+    syncToSupabase("delete", "promo_codes", { matchColumn: "id", matchValue: id });
+  };
+
+  const addProductReview = (
+    productId: string,
+    customerName: string,
+    rating: number,
+    comment: string
+  ) => {
+    const verifiedPurchase = orders.some((o) =>
+      o.items.some((i) => i.productId === productId)
+    );
+    const review: ProductReviewRecord = {
+      id: `rev-${Date.now()}`,
+      productId,
+      customerName,
+      rating,
+      comment,
+      verifiedPurchase,
+      createdAt: new Date().toISOString(),
+    };
+    setProductReviews((prev) => [review, ...prev]);
+    syncToSupabase("upsert", "product_reviews", {
+      record: {
+        id: review.id,
+        product_id: review.productId,
+        customer_name: review.customerName,
+        rating: review.rating,
+        comment: review.comment,
+        verified_purchase: review.verifiedPurchase,
+      },
+    });
+  };
+
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const cartSubtotalKES = cart.reduce(
     (acc, item) => acc + item.unitPriceKES * item.quantity,
@@ -981,6 +1202,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         catalogCategories,
         catalogServices,
         serviceCategories,
+        wishlistIds,
+        compareIds,
+        isCartDrawerOpen,
+        setIsCartDrawerOpen,
+        promoCodes,
+        productReviews,
+        toggleWishlist,
+        toggleCompare,
+        clearCompare,
+        addPromoCode,
+        togglePromoCode,
+        deletePromoCode,
+        addProductReview,
         addToCart,
         updateQuantity,
         removeFromCart,

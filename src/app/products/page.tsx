@@ -17,8 +17,11 @@ import {
   MessageCircle,
   Truck,
   RotateCcw,
+  Heart,
+  Scale,
 } from "lucide-react";
 import StoreHeaderStrip from "@/components/store/StoreHeaderStrip";
+import CompareBar from "@/components/store/CompareModal";
 import {
   ORDER_STATUS_WORKFLOW,
   StoreProduct,
@@ -30,7 +33,16 @@ function StoreContent() {
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") || "all";
 
-  const { addToCart, catalogProducts, catalogCategories } = useStore();
+  const {
+    addToCart,
+    catalogProducts,
+    catalogCategories,
+    wishlistIds,
+    compareIds,
+    toggleWishlist,
+    toggleCompare,
+    promoCodes,
+  } = useStore();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedBrand, setSelectedBrand] = useState("all");
@@ -385,6 +397,32 @@ function StoreContent() {
                           >
                             {product.supplierStatus}
                           </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleWishlist(product.id)}
+                              title="Save to Wishlist"
+                              className={`p-1.5 rounded-lg border ${
+                                wishlistIds.includes(product.id)
+                                  ? "bg-red-50 border-red-200 text-brand-red"
+                                  : "border-slate-200 text-slate-400 hover:text-brand-red"
+                              }`}
+                            >
+                              <Heart className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleCompare(product.id)}
+                              title="Compare Specs"
+                              className={`p-1.5 rounded-lg border ${
+                                compareIds.includes(product.id)
+                                  ? "bg-brand-violet/10 border-brand-violet text-brand-violet"
+                                  : "border-slate-200 text-slate-400 hover:text-brand-violet"
+                              }`}
+                            >
+                              <Scale className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
 
                         <div>
@@ -550,6 +588,7 @@ function StoreContent() {
           </div>
         </div>
       </section>
+      <CompareBar />
     </div>
   );
 }

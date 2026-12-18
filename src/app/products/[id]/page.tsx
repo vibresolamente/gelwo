@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   Package,
   ArrowRight,
+  Star,
+  Heart,
 } from "lucide-react";
 import StoreHeaderStrip from "@/components/store/StoreHeaderStrip";
 import { formatKES } from "@/data/company";
@@ -19,9 +21,20 @@ import { useStore } from "@/context/StoreContext";
 
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
-  const { addToCart, catalogProducts } = useStore();
+  const {
+    addToCart,
+    catalogProducts,
+    productReviews,
+    addProductReview,
+    wishlistIds,
+    toggleWishlist,
+    customer,
+  } = useStore();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  const [revName, setRevName] = useState(customer?.fullName || "");
+  const [revRating, setRevRating] = useState(5);
+  const [revComment, setRevComment] = useState("");
 
   const product = catalogProducts.find((p) => p.id === params.id);
 
@@ -238,6 +251,18 @@ export default function ProductDetailPage() {
                 <FileText className="w-4 h-4" />
                 Request Custom Quotation
               </Link>
+              <button
+                type="button"
+                onClick={() => toggleWishlist(product.id)}
+                className={`inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border text-xs font-semibold ${
+                  wishlistIds.includes(product.id)
+                    ? "bg-red-50 border-red-200 text-brand-red"
+                    : "border-slate-300 bg-white text-slate-600 hover:text-brand-red"
+                }`}
+              >
+                <Heart className="w-4 h-4" />
+                {wishlistIds.includes(product.id) ? "Saved" : "Save"}
+              </button>
             </div>
 
             {added && (
@@ -285,6 +310,81 @@ export default function ProductDetailPage() {
                 </dl>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Verified Customer Reviews */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-6 sm:p-8 space-y-6">
+          <h2 className="font-display text-xl font-bold text-brand-navy">
+            Customer Reviews (
+            {productReviews.filter((r) => r.productId === product.id).length})
+          </h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addProductReview(product.id, revName || "Verified Buyer", revRating, revComment);
+              setRevComment("");
+            }}
+            className="grid grid-cols-1 sm:grid-cols-4 gap-3"
+          >
+            <input
+              required
+              value={revName}
+              onChange={(e) => setRevName(e.target.value)}
+              placeholder="Your Name"
+              className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+            <select
+              value={revRating}
+              onChange={(e) => setRevRating(Number(e.target.value))}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-brand-cloud text-xs"
+            >
+              {[5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  {n} Star{n > 1 ? "s" : ""}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              value={revComment}
+              onChange={(e) => setRevComment(e.target.value)}
+              placeholder="Share your experience with this product..."
+              className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:col-span-2"
+            />
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl bg-brand-navy text-white text-xs font-semibold sm:w-fit"
+            >
+              Post Review
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            {productReviews
+              .filter((r) => r.productId === product.id)
+              .map((rev) => (
+                <div
+                  key={rev.id}
+                  className="p-4 rounded-xl bg-brand-cloud border border-slate-200 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-brand-navy">
+                      {rev.customerName}
+                      {rev.verifiedPurchase && (
+                        <span className="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]">
+                          Verified Purchase
+                        </span>
+                      )}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-amber-500 font-bold">
+                      <Star className="w-3.5 h-3.5 fill-amber-400" />
+                      {rev.rating}/5
+                    </span>
+                  </div>
+                  <p className="text-slate-600">{rev.comment}</p>
+                </div>
+              ))}
           </div>
         </div>
 
