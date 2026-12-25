@@ -120,6 +120,36 @@ export async function POST(req: NextRequest) {
     };
 
     if (action === "upsert" && record) {
+      // Ensure referenced category exists so legacy FK constraints never block product/service inserts
+      if (table === "products" && record.category_slug) {
+        await supabaseAdmin
+          .from("product_categories")
+          .upsert(
+            {
+              id: `cat-${String(record.category_slug)}`,
+              slug: String(record.category_slug),
+              name: String(record.category_name || record.category_slug),
+              description: "",
+              sort_order: 99,
+              active: true,
+            },
+            { onConflict: "slug", ignoreDuplicates: true }
+          );
+      }
+      if (table === "services" && record.category_slug) {
+        await supabaseAdmin
+          .from("service_categories")
+          .upsert(
+            {
+              id: `scat-${String(record.category_slug)}`,
+              slug: String(record.category_slug),
+              name: String(record.category_name || record.category_slug),
+              description: "",
+            },
+            { onConflict: "slug", ignoreDuplicates: true }
+          );
+      }
+
       const { error } = await clientTable.upsert(record);
       if (error) {
         return NextResponse.json({ ok: false, error: error.message }, { status: 500 });

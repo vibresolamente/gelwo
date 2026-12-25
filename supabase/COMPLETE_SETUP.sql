@@ -50,6 +50,7 @@ create table if not exists products (
 alter table products add column if not exists stock_quantity int default 0;
 alter table products add column if not exists tracking_number text;
 alter table products add column if not exists image_data_url text;
+alter table products drop constraint if exists products_category_slug_fkey;
 
 -- 3. Service Categories & Services
 create table if not exists service_categories (
@@ -73,6 +74,7 @@ create table if not exists services (
   created_at timestamptz default now()
 );
 alter table services add column if not exists image_data_url text;
+alter table services drop constraint if exists services_category_slug_fkey;
 
 -- 4. Orders (no blocking FK on customer_id)
 create table if not exists orders (
