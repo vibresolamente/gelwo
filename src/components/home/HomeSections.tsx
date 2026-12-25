@@ -631,58 +631,6 @@ export function IndustriesAndProjectsSection() {
             ))}
           </div>
         </div>
-
-        {/* Featured Projects / Work Samples */}
-        <div>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-              <span className="inline-block text-xs font-bold uppercase tracking-widest text-brand-violet">
-                Track Record
-              </span>
-              <h2 className="font-display text-2xl sm:text-4xl font-bold text-brand-navy mt-1">
-                Featured Projects &amp; Work Samples
-              </h2>
-            </div>
-            <Link
-              href="/services"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-azure hover:underline"
-            >
-              Discuss a similar project <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {FEATURED_PROJECTS.map((proj) => (
-              <div
-                key={proj.id}
-                className="p-6 rounded-2xl bg-white border border-slate-200/80 shadow-soft flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-brand-violet">
-                      {proj.category}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-slate-500">
-                      <MapPin className="w-3 h-3 text-brand-emerald" />
-                      {proj.location}
-                    </span>
-                  </div>
-                  <h3 className="font-display font-bold text-lg text-brand-navy">
-                    {proj.title}
-                  </h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {proj.outcome}
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs font-semibold text-brand-emerald">
-                  <Layers className="w-3.5 h-3.5" />
-                  Completed &amp; Verified
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
       </div>
     </section>
   );

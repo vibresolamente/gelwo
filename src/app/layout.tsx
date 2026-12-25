@@ -5,6 +5,7 @@ import AnnouncementBar from "@/components/AnnouncementBar";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import CartDrawer from "@/components/store/CartDrawer";
+import AiWelcomeWidget from "@/components/AiWelcomeWidget";
 import { StoreProvider } from "@/context/StoreContext";
 import { COMPANY } from "@/data/company";
 
@@ -30,13 +31,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${plusJakarta.variable} ${spaceGrotesk.variable}`}>
-      <body className="font-sans min-h-screen flex flex-col bg-brand-cloud text-brand-navy">
+      <body className="font-sans min-h-screen flex flex-col bg-brand-cloud text-brand-navy overflow-x-hidden">
         <StoreProvider>
           <AnnouncementBar />
           <Header />
           <CartDrawer />
           <main className="flex-1">{children}</main>
           <Footer />
+          <AiWelcomeWidget />
         </StoreProvider>
       </body>
     </html>

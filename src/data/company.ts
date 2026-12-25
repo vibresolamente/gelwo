@@ -1,7 +1,7 @@
 export const COMPANY = {
   name: "GELWO TECHNOLOGIES",
   shortName: "GELWO",
-  tagline: "INNOVATION. SOLUTIONS. PROGRESS.",
+  tagline: "Securing Spaces. Powering Progress. Connecting Technology.",
   statement:
     "Your Trusted Partner in Technology, Supplies and Professional Solutions.",
   announcement:

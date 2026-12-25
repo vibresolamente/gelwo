@@ -3,7 +3,6 @@ import {
   AboutHeroSection,
   CompanyOverviewSection,
   BackgroundAndWhoWeAreSection,
-  WhatWeDoSection,
   MissionVisionValuesSection,
   ApproachAndWhyChooseSection,
   ServeReachComplianceSection,
@@ -22,7 +21,6 @@ export default function AboutPage() {
       <AboutHeroSection />
       <CompanyOverviewSection />
       <BackgroundAndWhoWeAreSection />
-      <WhatWeDoSection />
       <MissionVisionValuesSection />
       <ApproachAndWhyChooseSection />
       <ServeReachComplianceSection />

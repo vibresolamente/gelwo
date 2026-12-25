@@ -62,7 +62,7 @@ export const COMPANY_FACTS: CompanyFact[] = [
     label: "Business Model",
     value: "Technology, Products, Supplies & Professional Services",
   },
-  { label: "Tagline", value: "Innovation. Solutions. Progress." },
+  { label: "Tagline", value: "Securing Spaces. Powering Progress. Connecting Technology." },
 ];
 
 export const BUSINESS_AREAS_LIST: string[] = [

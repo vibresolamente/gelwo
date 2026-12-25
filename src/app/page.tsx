@@ -1,8 +1,6 @@
 import {
   HeroSection,
   IntroSection,
-  FeaturedProductsSection,
-  ServicesSection,
   WhyChooseSection,
   IndustriesAndProjectsSection,
   EngagementAndTestimonialsSection,
@@ -14,8 +12,6 @@ export default function HomePage() {
     <>
       <HeroSection />
       <IntroSection />
-      <FeaturedProductsSection />
-      <ServicesSection />
       <WhyChooseSection />
       <IndustriesAndProjectsSection />
       <EngagementAndTestimonialsSection />

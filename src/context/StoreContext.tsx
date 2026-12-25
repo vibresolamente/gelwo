@@ -1343,7 +1343,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       prev.map((r) => {
         if (r.returnRef !== returnRef) return r;
         syncToSupabase("upsert", "return_requests", {
-          record: { return_ref: r.returnRef, status },
+          record: {
+            return_ref: r.returnRef,
+            customer_id: r.customerId || null,
+            customer_email: r.customerEmail || null,
+            order_ref: r.orderRef,
+            product_name: r.productName,
+            reason: r.reason,
+            description: r.description,
+            status,
+          },
         });
         return { ...r, status };
       })
