@@ -537,7 +537,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .then((res) => {
         if (!res?.connected || !res?.data) return;
         const d = res.data;
-        if (Array.isArray(d.customers) && d.customers.length > 0) {
+        if (Array.isArray(d.customers)) {
           setCustomers(
             d.customers.map((c: Record<string, unknown>) => ({
               id: String(c.id),
@@ -550,7 +550,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.orders) && d.orders.length > 0) {
+        if (Array.isArray(d.orders)) {
           setOrders(
             d.orders.map((o: Record<string, unknown>) => ({
               orderRef: String(o.order_ref),
@@ -579,7 +579,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.products) && d.products.length > 0) {
+        if (Array.isArray(d.products)) {
           setCatalogProducts(
             d.products.map((p: Record<string, unknown>) => ({
               id: String(p.id),
@@ -607,7 +607,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.services) && d.services.length > 0) {
+        if (Array.isArray(d.services)) {
           setCatalogServices(
             d.services.map((s: Record<string, unknown>) => ({
               slug: String(s.slug),
@@ -625,7 +625,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.promoCodes) && d.promoCodes.length > 0) {
+        if (Array.isArray(d.promoCodes)) {
           setPromoCodes(
             d.promoCodes.map((p: Record<string, unknown>) => ({
               id: String(p.id),
@@ -697,7 +697,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.customerMessages) && d.customerMessages.length > 0) {
+        if (Array.isArray(d.customerMessages)) {
           setCustomerMessages(
             d.customerMessages.map((m: Record<string, unknown>) => ({
               id: String(m.id),
@@ -709,7 +709,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.deliveryNotes) && d.deliveryNotes.length > 0) {
+        if (Array.isArray(d.deliveryNotes)) {
           setDeliveryNotes(
             d.deliveryNotes.map((dn: Record<string, unknown>) => ({
               id: String(dn.id),
@@ -735,7 +735,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.productReviews) && d.productReviews.length > 0) {
+        if (Array.isArray(d.productReviews)) {
           setProductReviews(
             d.productReviews.map((r: Record<string, unknown>) => ({
               id: String(r.id),
