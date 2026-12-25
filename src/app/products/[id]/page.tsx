@@ -209,7 +209,7 @@ export default function ProductDetailPage() {
 
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              {product.directOrderEnabled && product.priceKES !== null && (
+              {product.priceKES !== null && product.priceKES > 0 && (
                 <>
                   <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white">
                     <button

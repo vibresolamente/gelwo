@@ -2229,19 +2229,17 @@ export default function AdminPortalPage() {
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <textarea
-                    required
                     rows={2}
                     value={newSrvSubServices}
                     onChange={(e) => setNewSrvSubServices(e.target.value)}
-                    placeholder="Sub-services (one per line)"
+                    placeholder="Sub-services (one per line, optional)"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                   />
                   <textarea
-                    required
                     rows={2}
                     value={newSrvDeliverables}
                     onChange={(e) => setNewSrvDeliverables(e.target.value)}
-                    placeholder="Deliverables (one per line)"
+                    placeholder="Deliverables (one per line, optional)"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
                   />
                 </div>
