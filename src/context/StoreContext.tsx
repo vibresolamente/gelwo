@@ -337,6 +337,10 @@ interface StoreContextValue {
   logoutCustomer: () => void;
   updateCustomerProfile: (updates: Partial<CustomerProfile>) => void;
   deleteCustomerAccount: (customerId: string) => void;
+  deleteOrder: (orderRef: string) => void;
+  deleteQuote: (quoteRef: string) => void;
+  deleteServiceRequest: (requestRef: string) => void;
+  deleteReturnRequest: (returnRef: string) => void;
   addSavedAddress: (addr: Omit<SavedAddress, "id">) => void;
   removeSavedAddress: (id: string) => void;
   submitReturnRequest: (
@@ -815,7 +819,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const syncToSupabase = (
-    action: "upsert" | "delete",
+    action: "upsert" | "update" | "delete",
     table: string,
     payload: Record<string, unknown>
   ) => {
@@ -1061,9 +1065,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       prev.map((q) => {
         if (q.quoteRef !== quoteRef) return q;
         const updated = { ...q, quotedAmountKES, status: "Quoted - Awaiting Customer" as const };
-        syncToSupabase("upsert", "quotations", {
+        syncToSupabase("update", "quotations", {
+          matchColumn: "quote_ref",
+          matchValue: updated.quoteRef,
           record: {
-            quote_ref: updated.quoteRef,
             quoted_amount_kes: updated.quotedAmountKES,
             status: updated.status,
           },
@@ -1078,8 +1083,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setQuotes((prev) =>
       prev.map((q) => {
         if (q.quoteRef !== quoteRef) return q;
-        syncToSupabase("upsert", "quotations", {
-          record: { quote_ref: q.quoteRef, status: "Accepted" },
+        syncToSupabase("update", "quotations", {
+          matchColumn: "quote_ref",
+          matchValue: q.quoteRef,
+          record: { status: "Accepted" },
         });
         return { ...q, status: "Accepted" };
       })
@@ -1091,8 +1098,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setQuotes((prev) =>
       prev.map((q) => {
         if (q.quoteRef !== quoteRef) return q;
-        syncToSupabase("upsert", "quotations", {
-          record: { quote_ref: q.quoteRef, status: "Declined" },
+        syncToSupabase("update", "quotations", {
+          matchColumn: "quote_ref",
+          matchValue: q.quoteRef,
+          record: { status: "Declined" },
         });
         return { ...q, status: "Declined" };
       })
@@ -1104,8 +1113,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setOrders((prev) =>
       prev.map((o) => {
         if (o.orderRef !== orderRef) return o;
-        syncToSupabase("upsert", "orders", {
-          record: { order_ref: o.orderRef, documents_approved: approved },
+        syncToSupabase("update", "orders", {
+          matchColumn: "order_ref",
+          matchValue: o.orderRef,
+          record: { documents_approved: approved },
         });
         return { ...o, documentsApproved: approved };
       })
@@ -1131,9 +1142,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           quotationFileUrl: fileUrl,
           status: "Quoted - Awaiting Customer" as const,
         };
-        syncToSupabase("upsert", "quotations", {
+        syncToSupabase("update", "quotations", {
+          matchColumn: "quote_ref",
+          matchValue: updated.quoteRef,
           record: {
-            quote_ref: updated.quoteRef,
             quotation_file_name: fileName,
             quotation_file_url: fileUrl,
             status: updated.status,
@@ -1192,8 +1204,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setServiceRequests((prev) =>
       prev.map((s) => {
         if (s.requestRef !== requestRef) return s;
-        syncToSupabase("upsert", "service_requests", {
-          record: { request_ref: s.requestRef, status },
+        syncToSupabase("update", "service_requests", {
+          matchColumn: "request_ref",
+          matchValue: s.requestRef,
+          record: { status },
         });
         return { ...s, status };
       })
@@ -1212,8 +1226,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setServiceRequests((prev) =>
       prev.map((s) => {
         if (s.requestRef !== requestRef) return s;
-        syncToSupabase("upsert", "service_requests", {
-          record: { request_ref: s.requestRef, tracking: updatedTracking },
+        syncToSupabase("update", "service_requests", {
+          matchColumn: "request_ref",
+          matchValue: s.requestRef,
+          record: { tracking: updatedTracking },
         });
         return { ...s, tracking: updatedTracking };
       })
@@ -1225,8 +1241,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setServiceRequests((prev) =>
       prev.map((s) => {
         if (s.requestRef !== requestRef) return s;
-        syncToSupabase("upsert", "service_requests", {
-          record: { request_ref: s.requestRef, documents_approved: approved },
+        syncToSupabase("update", "service_requests", {
+          matchColumn: "request_ref",
+          matchValue: s.requestRef,
+          record: { documents_approved: approved },
         });
         return { ...s, documentsApproved: approved };
       })
@@ -1298,6 +1316,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCustomer(null);
     }
     addAudit("Admin", "Deleted customer account", customerId);
+  };
+
+  const deleteOrder = (orderRef: string) => {
+    setOrders((prev) => prev.filter((o) => o.orderRef !== orderRef));
+    syncToSupabase("delete", "orders", { matchColumn: "order_ref", matchValue: orderRef });
+    addAudit("User", "Deleted order", orderRef);
+  };
+
+  const deleteQuote = (quoteRef: string) => {
+    setQuotes((prev) => prev.filter((q) => q.quoteRef !== quoteRef));
+    syncToSupabase("delete", "quotations", { matchColumn: "quote_ref", matchValue: quoteRef });
+    addAudit("User", "Deleted quotation", quoteRef);
+  };
+
+  const deleteServiceRequest = (requestRef: string) => {
+    setServiceRequests((prev) => prev.filter((s) => s.requestRef !== requestRef));
+    syncToSupabase("delete", "service_requests", { matchColumn: "request_ref", matchValue: requestRef });
+    addAudit("User", "Deleted service request", requestRef);
+  };
+
+  const deleteReturnRequest = (returnRef: string) => {
+    setReturnRequests((prev) => prev.filter((r) => r.returnRef !== returnRef));
+    syncToSupabase("delete", "return_requests", { matchColumn: "return_ref", matchValue: returnRef });
+    addAudit("User", "Deleted return request", returnRef);
   };
 
   const addSavedAddress = (addr: Omit<SavedAddress, "id">) => {
@@ -1573,11 +1615,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const restockCatalogProduct = (productId: string, addQty: number) => {
     setCatalogProducts((prev) =>
-      prev.map((p) =>
-        p.id === productId
-          ? { ...p, stockQuantity: Math.max(0, (p.stockQuantity ?? 0) + addQty) }
-          : p
-      )
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        const nextQty = Math.max(0, (p.stockQuantity ?? 0) + addQty);
+        syncToSupabase("update", "products", {
+          matchColumn: "id",
+          matchValue: productId,
+          record: { stock_quantity: nextQty },
+        });
+        return { ...p, stockQuantity: nextQty };
+      })
     );
     addAudit("Admin", `Adjusted stock by ${addQty >= 0 ? `+${addQty}` : addQty}`, productId);
   };
@@ -1593,7 +1640,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     priceKES: number | null
   ) => {
     setCatalogProducts((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, priceKES } : p))
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        syncToSupabase("update", "products", {
+          matchColumn: "id",
+          matchValue: productId,
+          record: { price_kes: priceKES },
+        });
+        return { ...p, priceKES };
+      })
     );
     addAudit("Admin", `Updated price to ${priceKES ?? "Quote Only"}`, productId);
   };
@@ -1604,29 +1659,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "");
     const id = `cat-${Date.now()}`;
-    setCatalogCategories((prev) => [
-      ...prev,
-      {
-        id,
-        slug,
-        name,
-        description,
-        accent: "violet",
-        sortOrder: prev.length + 1,
-        active: true,
-      },
-    ]);
+    setCatalogCategories((prev) => {
+      const sortOrder = prev.length + 1;
+      syncToSupabase("upsert", "product_categories", {
+        record: { id, slug, name, description, sort_order: sortOrder, active: true },
+      });
+      return [
+        ...prev,
+        {
+          id,
+          slug,
+          name,
+          description,
+          accent: "violet",
+          sortOrder,
+          active: true,
+        },
+      ];
+    });
     addAudit("Admin", `Added product category "${name}"`, id);
   };
 
   const deleteCatalogCategory = (categoryId: string) => {
     setCatalogCategories((prev) => prev.filter((c) => c.id !== categoryId));
+    syncToSupabase("delete", "product_categories", { matchColumn: "id", matchValue: categoryId });
     addAudit("Admin", "Deleted product category", categoryId);
   };
 
   const toggleCatalogCategoryActive = (categoryId: string) => {
     setCatalogCategories((prev) =>
-      prev.map((c) => (c.id === categoryId ? { ...c, active: !c.active } : c))
+      prev.map((c) => {
+        if (c.id !== categoryId) return c;
+        const nextActive = !c.active;
+        syncToSupabase("update", "product_categories", {
+          matchColumn: "id",
+          matchValue: categoryId,
+          record: { active: nextActive },
+        });
+        return { ...c, active: nextActive };
+      })
     );
     addAudit("Admin", "Toggled category active status", categoryId);
   };
@@ -1875,6 +1946,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         logoutCustomer,
         updateCustomerProfile,
         deleteCustomerAccount,
+        deleteOrder,
+        deleteQuote,
+        deleteServiceRequest,
+        deleteReturnRequest,
         addSavedAddress,
         removeSavedAddress,
         submitReturnRequest,

@@ -69,6 +69,10 @@ export default function CustomerPortalPage() {
     sendCustomerMessage,
     updateOrderStatus,
     updateServiceRequestStatus,
+    deleteOrder,
+    deleteQuote,
+    deleteServiceRequest,
+    deleteReturnRequest,
     submitQuote,
     acceptQuote,
     declineQuote,
@@ -682,6 +686,15 @@ export default function CustomerPortalPage() {
                                 Invoice / Receipt / Delivery Note awaiting Admin approval
                               </span>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => deleteOrder(ord.orderRef)}
+                              title="Delete order"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-brand-red text-xs font-semibold hover:bg-red-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
                             {ord.status === "Awaiting customer approval" && (
                               <button
                                 type="button"
@@ -840,9 +853,19 @@ export default function CustomerPortalPage() {
                           <span className="font-mono font-bold text-sm text-brand-azure">
                             {srv.requestRef} — {srv.serviceTitle}
                           </span>
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
-                            {srv.status}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                              {srv.status}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => deleteServiceRequest(srv.requestRef)}
+                              title="Delete service request"
+                              className="p-1 rounded-lg border border-red-200 bg-white text-brand-red hover:bg-red-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                         <div className="text-xs text-slate-600">
                           Site: {srv.siteLocation} • Date: {srv.preferredDate}
@@ -1054,31 +1077,42 @@ export default function CustomerPortalPage() {
                         </div>
                         {q.quotedAmountKES !== undefined && (
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
-                            <span className="text-sm font-bold text-brand-navy">
+                              <span className="text-sm font-bold text-brand-navy">
                               Quoted Amount: {formatKES(q.quotedAmountKES)}
                             </span>
-                            {q.status === "Quoted - Awaiting Customer" && (
-                              <div className="flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => acceptQuote(q.quoteRef)}
-                                  className="px-3.5 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
-                                >
-                                  Accept Quotation
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => declineQuote(q.quoteRef)}
-                                  className="px-3.5 py-1.5 rounded-xl bg-red-50 text-brand-red border border-red-200 text-xs font-semibold"
-                                >
-                                  Decline
-                                </button>
-                              </div>
-                            )}
+                            <div className="flex flex-wrap gap-2">
+                              {q.status === "Quoted - Awaiting Customer" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => acceptQuote(q.quoteRef)}
+                                    className="px-3.5 py-1.5 rounded-xl bg-brand-emerald text-brand-navy text-xs font-bold"
+                                  >
+                                    Accept Quotation
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => declineQuote(q.quoteRef)}
+                                    className="px-3.5 py-1.5 rounded-xl bg-red-50 text-brand-red border border-red-200 text-xs font-semibold"
+                                  >
+                                    Decline
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => deleteQuote(q.quoteRef)}
+                                title="Delete quotation"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-brand-red text-xs font-semibold hover:bg-red-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete
+                              </button>
+                            </div>
                           </div>
                         )}
                         {q.quotationFileUrl && (
-                          <div className="pt-2">
+                          <div className="pt-2 flex flex-wrap items-center gap-2">
                             <a
                               href={q.quotationFileUrl}
                               download={q.quotationFileName || `${q.quoteRef}.html`}
@@ -1213,15 +1247,25 @@ export default function CustomerPortalPage() {
                     {returnRequests.map((r) => (
                       <div
                         key={r.returnRef}
-                        className="p-3 rounded-xl bg-brand-cloud text-xs flex justify-between"
+                        className="p-3 rounded-xl bg-brand-cloud text-xs flex items-center justify-between gap-2"
                       >
                         <span>
                           <strong>{r.returnRef}</strong> ({r.orderRef}) —{" "}
                           {r.productName}
                         </span>
-                        <span className="font-semibold text-brand-violet">
-                          {r.status}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-brand-violet">
+                            {r.status}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => deleteReturnRequest(r.returnRef)}
+                            title="Delete return request"
+                            className="p-1 rounded-lg border border-red-200 bg-white text-brand-red hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

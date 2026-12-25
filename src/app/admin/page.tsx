@@ -81,6 +81,10 @@ export default function AdminPortalPage() {
     updateOrderTracking,
     approveOrderDocuments,
     deleteCustomerAccount,
+    deleteOrder,
+    deleteQuote,
+    deleteServiceRequest,
+    deleteReturnRequest,
     sendDeliveryNote,
     deleteDeliveryNote,
     sendCustomerMessage,
@@ -1236,6 +1240,15 @@ export default function AdminPortalPage() {
                                       ? "✓ Invoice/Receipt/DN Approved"
                                       : "Approve Invoice, Receipt & DN"}
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteOrder(ord.orderRef)}
+                                    title="Delete order"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-white text-brand-red text-xs font-semibold hover:bg-red-50"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Delete Order
+                                  </button>
                                 </div>
                               </div>
                             </div>
@@ -1307,6 +1320,15 @@ export default function AdminPortalPage() {
                                 {s.documentsApproved
                                   ? "✓ Service Docs Approved"
                                   : "Approve Service Invoice, Receipt & DN"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteServiceRequest(s.requestRef)}
+                                title="Delete service request"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-white text-brand-red text-[11px] font-semibold hover:bg-red-50"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Delete
                               </button>
                               {s.siteLat !== undefined && s.siteLng !== undefined && (
                                 <button
@@ -1403,6 +1425,15 @@ export default function AdminPortalPage() {
                                   }}
                                 />
                               </label>
+                              <button
+                                type="button"
+                                onClick={() => deleteQuote(q.quoteRef)}
+                                title="Delete quotation"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-white text-brand-red text-[11px] font-semibold hover:bg-red-50"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Delete
+                              </button>
                             </div>
                           </div>
                         ))}
@@ -1430,21 +1461,31 @@ export default function AdminPortalPage() {
                               <strong className="text-brand-red">{r.returnRef}</strong> ({r.orderRef}) — {r.productName}: {r.reason}
                               <div className="text-[11px] text-slate-600 mt-0.5">{r.description}</div>
                             </div>
-                            <select
-                              value={r.status}
-                              onChange={(e) =>
-                                updateReturnStatus(
-                                  r.returnRef,
-                                  e.target.value as typeof r.status
-                                )
-                              }
-                              className="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs font-semibold"
-                            >
-                              <option value="Under Review">Under Review</option>
-                              <option value="Approved">Approved</option>
-                              <option value="Rejected">Rejected</option>
-                              <option value="Refunded">Refunded</option>
-                            </select>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={r.status}
+                                onChange={(e) =>
+                                  updateReturnStatus(
+                                    r.returnRef,
+                                    e.target.value as typeof r.status
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg border border-red-200 bg-white text-xs font-semibold"
+                              >
+                                <option value="Under Review">Under Review</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Rejected">Rejected</option>
+                                <option value="Refunded">Refunded</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => deleteReturnRequest(r.returnRef)}
+                                title="Delete return request"
+                                className="p-1.5 rounded-lg border border-red-200 bg-white text-brand-red hover:bg-red-100"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                         {custEnquiries.map((e) => (

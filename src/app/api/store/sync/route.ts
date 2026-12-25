@@ -111,6 +111,9 @@ export async function POST(req: NextRequest) {
 
     const clientTable = supabaseAdmin.from(table) as unknown as {
       upsert: (val: unknown) => Promise<{ error: { message: string } | null }>;
+      update: (val: unknown) => {
+        eq: (col: string, val: unknown) => Promise<{ error: { message: string } | null }>;
+      };
       delete: () => {
         eq: (col: string, val: unknown) => Promise<{ error: { message: string } | null }>;
       };
@@ -118,6 +121,14 @@ export async function POST(req: NextRequest) {
 
     if (action === "upsert" && record) {
       const { error } = await clientTable.upsert(record);
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === "update" && record && matchColumn && matchValue !== undefined) {
+      const { error } = await clientTable.update(record).eq(matchColumn, matchValue);
       if (error) {
         return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
       }
