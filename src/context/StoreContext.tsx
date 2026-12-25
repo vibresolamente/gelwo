@@ -897,6 +897,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         },
       ];
     });
+    setIsCartDrawerOpen(true);
   };
 
   const updateQuantity = (productId: string, qty: number) => {
