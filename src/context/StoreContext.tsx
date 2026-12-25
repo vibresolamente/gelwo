@@ -579,6 +579,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
+        if (Array.isArray(d.productCategories)) {
+          setCatalogCategories(
+            d.productCategories.map((c: Record<string, unknown>) => ({
+              id: String(c.id),
+              slug: String(c.slug),
+              name: String(c.name),
+              description: String(c.description || ""),
+              accent: "violet",
+              sortOrder: Number(c.sort_order ?? 1),
+              active: Boolean(c.active ?? true),
+            }))
+          );
+        }
+        if (Array.isArray(d.serviceCategories)) {
+          setServiceCategories(
+            d.serviceCategories.map((c: Record<string, unknown>) => ({
+              id: String(c.id),
+              slug: String(c.slug),
+              name: String(c.name),
+              description: String(c.description || ""),
+            }))
+          );
+        }
         if (Array.isArray(d.products)) {
           setCatalogProducts(
             d.products.map((p: Record<string, unknown>) => ({
@@ -1771,11 +1794,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .replace(/(^-|-$)/g, "");
     const id = `scat-${Date.now()}`;
     setServiceCategories((prev) => [...prev, { id, slug, name, description }]);
+    syncToSupabase("upsert", "service_categories", {
+      record: { id, slug, name, description },
+    });
     addAudit("Admin", `Added service category "${name}"`, id);
   };
 
   const deleteServiceCategory = (id: string) => {
     setServiceCategories((prev) => prev.filter((c) => c.id !== id));
+    syncToSupabase("delete", "service_categories", { matchColumn: "id", matchValue: id });
     addAudit("Admin", "Deleted service category", id);
   };
 
