@@ -876,7 +876,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addToCart = (product: StoreProduct, qty = 1) => {
-    if (!product.directOrderEnabled || product.priceKES === null) return;
+    if (product.priceKES === null || product.priceKES === undefined || product.priceKES <= 0) return;
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id);
       if (existing) {

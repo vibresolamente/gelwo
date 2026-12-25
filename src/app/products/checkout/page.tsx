@@ -9,9 +9,10 @@ import { useStore, SubmittedOrder } from "@/context/StoreContext";
 import { formatKES } from "@/data/company";
 
 export default function CheckoutPage() {
-  const { cart, cartSubtotalKES, placeOrder, promoCodes } = useStore();
+  const { cart, cartSubtotalKES, placeOrder, promoCodes, customer } = useStore();
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [customerType, setCustomerType] = useState<"guest" | "registered">(
     "guest"
@@ -54,10 +55,19 @@ export default function CheckoutPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!acceptedTerms || cart.length === 0) return;
+    setFormError(null);
+    if (cart.length === 0) {
+      setFormError("Your cart is empty. Please add a product first.");
+      return;
+    }
+    if (!acceptedTerms) {
+      setFormError("Please check the Terms & Conditions box before submitting your order.");
+      return;
+    }
 
     const order = placeOrder({
-      customerType,
+      customerId: customer?.id,
+      customerType: customer ? "registered" : customerType,
       fullName,
       phone,
       email,
@@ -474,6 +484,12 @@ export default function CheckoutPage() {
                   <strong>Awaiting supplier confirmation</strong>.
                 </span>
               </div>
+
+              {formError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-brand-red">
+                  {formError}
+                </div>
+              )}
 
               <button
                 type="submit"

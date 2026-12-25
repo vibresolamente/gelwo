@@ -474,7 +474,7 @@ function StoreContent() {
                       </div>
 
                       <div className="flex gap-2">
-                        {product.directOrderEnabled && product.priceKES !== null ? (
+                        {product.priceKES !== null && product.priceKES > 0 ? (
                           <button
                             type="button"
                             onClick={() => handleAddToCart(product)}
