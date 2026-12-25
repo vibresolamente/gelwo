@@ -1409,9 +1409,10 @@ export default function AdminPortalPage() {
                                 Send KSh Amount
                               </button>
                               <label className="px-3 py-1.5 rounded-lg bg-brand-emerald text-brand-navy text-[11px] font-bold cursor-pointer">
-                                2. Upload Filled Quotation
+                                2. Upload &amp; Send Quotation Doc
                                 <input
                                   type="file"
+                                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.html"
                                   className="hidden"
                                   onChange={async (e) => {
                                     const f = e.target.files?.[0];
@@ -1425,6 +1426,16 @@ export default function AdminPortalPage() {
                                   }}
                                 />
                               </label>
+                              {q.quotationFileUrl && (
+                                <a
+                                  href={q.quotationFileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold"
+                                >
+                                  ✓ Sent: {q.quotationFileName || "Document"}
+                                </a>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => deleteQuote(q.quoteRef)}

@@ -637,7 +637,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.quotations) && d.quotations.length > 0) {
+        if (Array.isArray(d.quotations)) {
           setQuotes(
             d.quotations.map((q: Record<string, unknown>) => ({
               quoteRef: String(q.quote_ref),
@@ -659,7 +659,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.returnRequests) && d.returnRequests.length > 0) {
+        if (Array.isArray(d.returnRequests)) {
           setReturnRequests(
             d.returnRequests.map((r: Record<string, unknown>) => ({
               returnRef: String(r.return_ref),
@@ -674,7 +674,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.serviceRequests) && d.serviceRequests.length > 0) {
+        if (Array.isArray(d.serviceRequests)) {
           setServiceRequests(
             d.serviceRequests.map((s: Record<string, unknown>) => ({
               requestRef: String(s.request_ref),
@@ -725,7 +725,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
-        if (Array.isArray(d.adBanners) && d.adBanners.length > 0) {
+        if (Array.isArray(d.adBanners)) {
           setAdBanners(
             d.adBanners.map((b: Record<string, unknown>) => ({
               id: String(b.id),
@@ -827,7 +827,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, table, ...payload }),
-    }).catch(() => {});
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const err = await res.text().catch(() => "");
+          console.error(`[Supabase Sync Error] ${action} ${table}:`, res.status, err);
+        }
+      })
+      .catch((err) => {
+        console.error(`[Supabase Sync Network Error] ${action} ${table}:`, err);
+      });
   };
 
   const addAudit = (staff: string, action: string, target: string) => {
