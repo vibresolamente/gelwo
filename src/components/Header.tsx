@@ -30,25 +30,25 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-18 py-3 gap-4">
+        <div className="flex items-center justify-between h-18 py-3 gap-2 sm:gap-4 min-w-0">
           {/* Brand Logo — Always returns to Home */}
           <Link
             href="/"
-            className="flex items-center gap-3 group shrink-0"
+            className="flex items-center gap-2 sm:gap-3 group min-w-0 shrink"
             aria-label="GELWO Technologies Home"
           >
-            <div className="relative w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform p-1">
+            <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform p-1 shrink-0">
               <img
                 src="/gelwo-logo.svg"
                 alt="GELWO Technologies Logo"
                 className="w-full h-full object-contain"
               />
             </div>
-            <div className="flex flex-col">
-              <span className="font-display font-bold text-base sm:text-lg tracking-tight text-brand-navy leading-none">
+            <div className="flex flex-col min-w-0">
+              <span className="font-display font-bold text-sm sm:text-lg tracking-tight text-brand-navy leading-none truncate">
                 {COMPANY.name}
               </span>
-              <span className="text-[10px] font-semibold tracking-widest text-brand-violet mt-1">
+              <span className="hidden sm:block text-[9px] lg:text-[10px] font-semibold tracking-wide text-brand-violet mt-1 truncate max-w-[260px] xl:max-w-none">
                 {COMPANY.tagline}
               </span>
             </div>

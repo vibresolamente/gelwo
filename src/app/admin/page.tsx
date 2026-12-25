@@ -208,6 +208,42 @@ export default function AdminPortalPage() {
   const [adImg, setAdImg] = useState("");
   const [uploadingAdImg, setUploadingAdImg] = useState(false);
 
+  // Dismissed Customer Activity Notifications (persisted in localStorage)
+  const [dismissedNotifs, setDismissedNotifs] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem("gelwo_dismissed_notifications_v1");
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const dismissNotification = (key: string) => {
+    setDismissedNotifs((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev, key];
+      try {
+        localStorage.setItem("gelwo_dismissed_notifications_v1", JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const clearAllNotifications = (keys: string[]) => {
+    setDismissedNotifs((prev) => {
+      const next = Array.from(new Set([...prev, ...keys]));
+      try {
+        localStorage.setItem("gelwo_dismissed_notifications_v1", JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   useEffect(() => {
     if (!isAdminAuthed) return;
     fetch("/api/health")
@@ -373,7 +409,8 @@ export default function AdminPortalPage() {
       status: e.status,
       time: e.createdAt,
     })),
-  ].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+  ].filter((n) => !dismissedNotifs.includes(`${n.type}-${n.id}`))
+   .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
 
   const navTabs: { id: AdminTab; label: string; icon: React.ElementType }[] = [
     {
@@ -574,14 +611,28 @@ export default function AdminPortalPage() {
 
             {/* Live Admin Notifications Center */}
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
                   <Bell className="w-4 h-4 text-brand-violet" />
                   Customer Activity Notifications ({notifications.length})
                 </div>
-                <span className="text-[11px] text-slate-500">
-                  Click any notification to open that specific Customer Account
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-[11px] text-slate-500">
+                    Click to open Customer Account or delete notification
+                  </span>
+                  {notifications.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        clearAllNotifications(notifications.map((n) => `${n.type}-${n.id}`))
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-brand-red text-[11px] font-semibold hover:bg-red-100"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Clear All
+                    </button>
+                  )}
+                </div>
               </div>
               {notifications.length === 0 ? (
                 <p className="text-xs text-slate-500">
@@ -589,32 +640,46 @@ export default function AdminPortalPage() {
                 </p>
               ) : (
                 <div className="space-y-2 max-h-80 overflow-y-auto">
-                  {notifications.map((n) => (
-                    <div
-                      key={`${n.type}-${n.id}`}
-                      className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-md bg-brand-violet/10 text-brand-violet font-bold text-[10px]">
-                            {n.type}
-                          </span>
-                          <strong className="text-brand-navy">{n.who}</strong>
-                          <span className="text-slate-500">
-                            • {n.status} • {new Date(n.time).toLocaleString()}
-                          </span>
-                        </div>
-                        <div className="text-slate-700">{n.title}</div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openCustomerAccount(n.customerId, n.email)}
-                        className="px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-[11px] font-semibold hover:bg-brand-violet shrink-0 self-start sm:self-center"
+                  {notifications.map((n) => {
+                    const notifKey = `${n.type}-${n.id}`;
+                    return (
+                      <div
+                        key={notifKey}
+                        className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                       >
-                        Go to Customer Account →
-                      </button>
-                    </div>
-                  ))}
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-brand-violet/10 text-brand-violet font-bold text-[10px]">
+                              {n.type}
+                            </span>
+                            <strong className="text-brand-navy">{n.who}</strong>
+                            <span className="text-slate-500">
+                              • {n.status} • {new Date(n.time).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="text-slate-700 break-words">{n.title}</div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => openCustomerAccount(n.customerId, n.email)}
+                            className="px-3.5 py-1.5 rounded-xl bg-brand-navy text-white text-[11px] font-semibold hover:bg-brand-violet"
+                          >
+                            Go to Customer Account →
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => dismissNotification(notifKey)}
+                            title="Delete notification"
+                            aria-label="Delete notification"
+                            className="p-1.5 rounded-xl border border-red-200 bg-white text-brand-red hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bot, X, Send, Sparkles, MessageCircle } from "lucide-react";
+import { Bot, X, Send, Sparkles, MessageCircle, Volume2 } from "lucide-react";
 import { COMPANY } from "@/data/company";
 
 type ChatMsg = {
@@ -11,11 +11,35 @@ type ChatMsg = {
   text: string;
 };
 
+const VOICE_WELCOME_TEXT =
+  "WELCOME TO GELWO TECHNOLOGIES, Securing Spaces. Powering Progress. Connecting Technology";
+
 const WELCOME_MSG: ChatMsg = {
   id: "welcome-1",
   sender: "ai",
   text: `Welcome to ${COMPANY.name}! 👋 Securing Spaces. Powering Progress. Connecting Technology. I'm your GELWO AI Assistant. How can I help you today?`,
 };
+
+function speakWelcome() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(VOICE_WELCOME_TEXT);
+    utterance.volume = 1;
+    utterance.rate = 0.95;
+    utterance.pitch = 1;
+    utterance.lang = "en-US";
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => /en/i.test(v.lang) && /natural|google|microsoft|samantha/i.test(v.name)) ||
+      voices.find((v) => /en/i.test(v.lang));
+    if (preferred) utterance.voice = preferred;
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function getAiReply(input: string): string {
   const q = input.toLowerCase();
@@ -42,16 +66,37 @@ export default function AiWelcomeWidget() {
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMsg[]>([WELCOME_MSG]);
+  const spokenRef = useRef(false);
 
   useEffect(() => {
+    const triggerVoice = () => {
+      if (spokenRef.current) return;
+      spokenRef.current = true;
+      speakWelcome();
+    };
+
     try {
       const seen = sessionStorage.getItem("gelwo_ai_welcomed");
       if (!seen) {
         const timer = setTimeout(() => {
           setOpen(true);
           sessionStorage.setItem("gelwo_ai_welcomed", "1");
-        }, 1200);
-        return () => clearTimeout(timer);
+          triggerVoice();
+        }, 700);
+
+        const onFirstInteraction = () => {
+          speakWelcome();
+          window.removeEventListener("click", onFirstInteraction);
+          window.removeEventListener("touchstart", onFirstInteraction);
+        };
+        window.addEventListener("click", onFirstInteraction, { once: true });
+        window.addEventListener("touchstart", onFirstInteraction, { once: true });
+
+        return () => {
+          clearTimeout(timer);
+          window.removeEventListener("click", onFirstInteraction);
+          window.removeEventListener("touchstart", onFirstInteraction);
+        };
       }
     } catch {
       // ignore storage errors
@@ -86,14 +131,25 @@ export default function AiWelcomeWidget() {
                 <div className="text-[10px] text-emerald-300">Online • Here to welcome &amp; assist</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close AI Assistant"
-              className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={speakWelcome}
+                aria-label="Play AI Voice Welcome"
+                title="Play AI Voice Welcome"
+                className="p-1.5 rounded-lg hover:bg-white/10 text-emerald-300 hover:text-white"
+              >
+                <Volume2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close AI Assistant"
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Messages */}

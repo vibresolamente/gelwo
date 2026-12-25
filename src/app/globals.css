@@ -7,11 +7,15 @@
     scroll-behavior: smooth;
     background-color: #F7F9FC;
     color: #17152B;
+    overflow-x: hidden;
+    max-width: 100%;
   }
 
   body {
     background-color: #F7F9FC;
     color: #17152B;
+    overflow-x: hidden;
+    max-width: 100%;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
