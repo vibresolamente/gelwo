@@ -26,12 +26,14 @@ import { useStore } from "@/context/StoreContext";
 import { ORDER_STATUS_WORKFLOW, OrderStatus } from "@/data/storeCatalog";
 import { COMPANY, formatKES } from "@/data/company";
 import { downloadBlankQuotationForm } from "@/utils/receiptGenerator";
+import DeliveryManagementTab from "@/components/admin/DeliveryManagementTab";
 
 type AdminTab =
   | "dashboard"
   | "customers"
   | "catalogue"
   | "services"
+  | "delivery"
   | "suppliers"
   | "audit";
 
@@ -436,6 +438,11 @@ export default function AdminPortalPage() {
       id: "services",
       label: `Services (${catalogServices.length})`,
       icon: Layers,
+    },
+    {
+      id: "delivery",
+      label: "Delivery & Pricing",
+      icon: Truck,
     },
     {
       id: "suppliers",
@@ -2332,6 +2339,8 @@ export default function AdminPortalPage() {
         )}
 
         {/* Active Supplier Accounts with Access Buttons & PO Operations */}
+        {activeTab === "delivery" && <DeliveryManagementTab />}
+
         {activeTab === "suppliers" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">

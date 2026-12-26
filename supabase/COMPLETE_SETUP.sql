@@ -263,3 +263,77 @@ drop policy if exists "Service upload media" on storage.objects;
 create policy "Service upload media"
 on storage.objects for insert
 with check (bucket_id in ('product-media', 'customer-documents'));
+
+-- 11. Automatic Distance-Based Delivery Pricing & Management System
+create table if not exists delivery_settings (
+  id text primary key,
+  address text not null,
+  lat numeric not null,
+  lng numeric not null,
+  updated_at timestamptz default now()
+);
+
+create table if not exists delivery_tariffs (
+  id text primary key,
+  min_km numeric not null,
+  max_km numeric,
+  fee_kes numeric,
+  label text not null,
+  sort_order int not null default 1
+);
+
+create table if not exists transport_providers (
+  id text primary key,
+  name text not null,
+  provider_type text not null default 'boda_boda',
+  phone text not null,
+  service_areas text not null default '',
+  agreed_fare_kes numeric not null default 0,
+  active boolean default true,
+  created_at timestamptz default now()
+);
+
+create table if not exists delivery_records (
+  order_ref text primary key,
+  customer_name text not null,
+  destination_address text not null,
+  destination_lat numeric not null,
+  destination_lng numeric not null,
+  road_distance_km numeric,
+  route_status text not null default 'UNAVAILABLE',
+  customer_delivery_fee_kes numeric not null default 0,
+  manual_quote_required boolean default false,
+  revised_quote_kes numeric,
+  transport_mode text not null default 'boda_local',
+  primary_provider_id text,
+  final_mile_provider_id text,
+  boda_cost_kes numeric not null default 0,
+  matatu_cost_kes numeric not null default 0,
+  collection_handling_kes numeric not null default 0,
+  final_mile_cost_kes numeric not null default 0,
+  dispatch_approved boolean default false,
+  milestone text not null default 'Pending Review',
+  proof_of_delivery_note text,
+  delivered_at timestamptz,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- Seed initial HQ coordinates & tariff table safely
+insert into delivery_settings (id, address, lat, lng)
+values (
+  'main-hq',
+  'Lwande Apartment, Room 52, Along Kakamega–Kisumu Highway (A1) (near Kakamega CBD & Muliro Gardens), Kakamega County, Kenya',
+  0.268965,
+  34.750483
+) on conflict (id) do nothing;
+
+insert into delivery_tariffs (id, min_km, max_km, fee_kes, label, sort_order) values
+  ('tier-1', 0, 2, 0, '0–2 km', 1),
+  ('tier-2', 2, 7, 100, 'Above 2–7 km', 2),
+  ('tier-3', 7, 15, 200, 'Above 7–15 km', 3),
+  ('tier-4', 15, 25, 300, 'Above 15–25 km', 4),
+  ('tier-5', 25, 40, 400, 'Above 25–40 km', 5),
+  ('tier-6', 40, 60, 500, 'Above 40–60 km', 6),
+  ('tier-7', 60, null, null, 'Above 60 km', 7)
+on conflict (id) do nothing;

@@ -15,6 +15,14 @@ import {
   ServiceDivision,
 } from "@/data/servicesCatalog";
 import { COMPANY } from "@/data/company";
+import {
+  DEFAULT_HQ_CONFIG,
+  DeliveryHQConfig,
+  DeliveryRecord,
+  DeliveryTariffTier,
+  INITIAL_DELIVERY_TARIFFS,
+  TransportProvider,
+} from "@/data/delivery";
 
 export interface CartItem {
   productId: string;
@@ -52,6 +60,8 @@ export interface SubmittedOrder {
   paymentPreference: "Cash on Delivery" | "Bank Transfer (KCB – Acc 1335480404)";
   deliveryLat?: number;
   deliveryLng?: number;
+  roadDistanceKm?: number | null;
+  manualDeliveryQuote?: boolean;
   items: CartItem[];
   subtotalKES: number;
   deliveryFeeKES: number;
@@ -277,6 +287,17 @@ interface StoreContextValue {
   promoCodes: PromoCodeRecord[];
   productReviews: ProductReviewRecord[];
   adBanners: AdBannerRecord[];
+  deliveryHQ: DeliveryHQConfig;
+  deliveryTariffs: DeliveryTariffTier[];
+  transportProviders: TransportProvider[];
+  deliveryRecords: DeliveryRecord[];
+  updateDeliveryHQ: (hq: Omit<DeliveryHQConfig, "id">) => void;
+  saveDeliveryTariffs: (tariffs: DeliveryTariffTier[]) => void;
+  addTransportProvider: (provider: Omit<TransportProvider, "id" | "createdAt">) => void;
+  updateTransportProvider: (id: string, updates: Partial<TransportProvider>) => void;
+  deleteTransportProvider: (id: string) => void;
+  upsertDeliveryRecord: (record: DeliveryRecord) => void;
+  deleteDeliveryRecord: (orderRef: string) => void;
   addAdBanner: (title: string, imageUrl: string) => void;
   deleteAdBanner: (id: string) => void;
   toggleWishlist: (productId: string) => void;
@@ -409,6 +430,10 @@ const WISHLIST_KEY = "gelwo_wishlist_v1";
 const PROMOS_KEY = "gelwo_promo_codes_v1";
 const REVIEWS_KEY = "gelwo_product_reviews_v1";
 const AD_BANNERS_KEY = "gelwo_ad_banners_v1";
+const DELIVERY_HQ_KEY = "gelwo_delivery_hq_v1";
+const DELIVERY_TARIFFS_KEY = "gelwo_delivery_tariffs_v1";
+const TRANSPORT_PROVIDERS_KEY = "gelwo_transport_providers_v1";
+const DELIVERY_RECORDS_KEY = "gelwo_delivery_records_v1";
 
 const DEFAULT_PROMOS: PromoCodeRecord[] = [
   {
@@ -492,6 +517,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>(DEFAULT_PROMOS);
   const [productReviews, setProductReviews] = useState<ProductReviewRecord[]>([]);
   const [adBanners, setAdBanners] = useState<AdBannerRecord[]>([]);
+  const [deliveryHQ, setDeliveryHQ] = useState<DeliveryHQConfig>(DEFAULT_HQ_CONFIG);
+  const [deliveryTariffs, setDeliveryTariffs] = useState<DeliveryTariffTier[]>(
+    INITIAL_DELIVERY_TARIFFS
+  );
+  const [transportProviders, setTransportProviders] = useState<TransportProvider[]>([]);
+  const [deliveryRecords, setDeliveryRecords] = useState<DeliveryRecord[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -523,6 +554,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       load(PROMOS_KEY, setPromoCodes);
       load(REVIEWS_KEY, setProductReviews);
       load(AD_BANNERS_KEY, setAdBanners);
+      load(DELIVERY_HQ_KEY, setDeliveryHQ);
+      load(DELIVERY_TARIFFS_KEY, setDeliveryTariffs);
+      load(TRANSPORT_PROVIDERS_KEY, setTransportProviders);
+      load(DELIVERY_RECORDS_KEY, setDeliveryRecords);
     } catch {
       // ignore storage errors
     } finally {
@@ -771,6 +806,87 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }))
           );
         }
+        if (Array.isArray(d.deliverySettings) && d.deliverySettings.length > 0) {
+          const hq = d.deliverySettings[0] as Record<string, unknown>;
+          setDeliveryHQ({
+            id: String(hq.id || "main-hq"),
+            address: String(hq.address || DEFAULT_HQ_CONFIG.address),
+            lat: Number(hq.lat ?? DEFAULT_HQ_CONFIG.lat),
+            lng: Number(hq.lng ?? DEFAULT_HQ_CONFIG.lng),
+            updatedAt: hq.updated_at ? String(hq.updated_at) : undefined,
+          });
+        }
+        if (Array.isArray(d.deliveryTariffs) && d.deliveryTariffs.length > 0) {
+          setDeliveryTariffs(
+            d.deliveryTariffs.map((t: Record<string, unknown>) => ({
+              id: String(t.id),
+              minKm: Number(t.min_km ?? 0),
+              maxKm: t.max_km !== null && t.max_km !== undefined ? Number(t.max_km) : null,
+              feeKES: t.fee_kes !== null && t.fee_kes !== undefined ? Number(t.fee_kes) : null,
+              label: String(t.label || ""),
+              sortOrder: Number(t.sort_order ?? 1),
+            }))
+          );
+        }
+        if (Array.isArray(d.transportProviders)) {
+          setTransportProviders(
+            d.transportProviders.map((tp: Record<string, unknown>) => ({
+              id: String(tp.id),
+              name: String(tp.name),
+              providerType:
+                (tp.provider_type as TransportProvider["providerType"]) || "boda_boda",
+              phone: String(tp.phone || ""),
+              serviceAreas: String(tp.service_areas || ""),
+              agreedFareKES: Number(tp.agreed_fare_kes ?? 0),
+              active: Boolean(tp.active ?? true),
+              createdAt: tp.created_at ? String(tp.created_at) : undefined,
+            }))
+          );
+        }
+        if (Array.isArray(d.deliveryRecords)) {
+          setDeliveryRecords(
+            d.deliveryRecords.map((dr: Record<string, unknown>) => ({
+              orderRef: String(dr.order_ref),
+              customerName: String(dr.customer_name || ""),
+              destinationAddress: String(dr.destination_address || ""),
+              destinationLat: Number(dr.destination_lat ?? 0),
+              destinationLng: Number(dr.destination_lng ?? 0),
+              roadDistanceKm:
+                dr.road_distance_km !== null && dr.road_distance_km !== undefined
+                  ? Number(dr.road_distance_km)
+                  : null,
+              routeStatus:
+                (dr.route_status as DeliveryRecord["routeStatus"]) || "UNAVAILABLE",
+              customerDeliveryFeeKES: Number(dr.customer_delivery_fee_kes ?? 0),
+              manualQuoteRequired: Boolean(dr.manual_quote_required),
+              revisedQuoteKES:
+                dr.revised_quote_kes !== null && dr.revised_quote_kes !== undefined
+                  ? Number(dr.revised_quote_kes)
+                  : null,
+              transportMode:
+                (dr.transport_mode as DeliveryRecord["transportMode"]) || "boda_local",
+              primaryProviderId: dr.primary_provider_id
+                ? String(dr.primary_provider_id)
+                : null,
+              finalMileProviderId: dr.final_mile_provider_id
+                ? String(dr.final_mile_provider_id)
+                : null,
+              bodaCostKES: Number(dr.boda_cost_kes ?? 0),
+              matatuCostKES: Number(dr.matatu_cost_kes ?? 0),
+              collectionHandlingKES: Number(dr.collection_handling_kes ?? 0),
+              finalMileCostKES: Number(dr.final_mile_cost_kes ?? 0),
+              dispatchApproved: Boolean(dr.dispatch_approved),
+              milestone:
+                (dr.milestone as DeliveryRecord["milestone"]) || "Pending Review",
+              proofOfDeliveryNote: dr.proof_of_delivery_note
+                ? String(dr.proof_of_delivery_note)
+                : undefined,
+              deliveredAt: dr.delivered_at ? String(dr.delivered_at) : null,
+              createdAt: String(dr.created_at || new Date().toISOString()),
+              updatedAt: dr.updated_at ? String(dr.updated_at) : undefined,
+            }))
+          );
+        }
       })
       .catch(() => {});
   };
@@ -811,6 +927,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(PROMOS_KEY, JSON.stringify(promoCodes));
       localStorage.setItem(REVIEWS_KEY, JSON.stringify(productReviews));
       localStorage.setItem(AD_BANNERS_KEY, JSON.stringify(adBanners));
+      localStorage.setItem(DELIVERY_HQ_KEY, JSON.stringify(deliveryHQ));
+      localStorage.setItem(DELIVERY_TARIFFS_KEY, JSON.stringify(deliveryTariffs));
+      localStorage.setItem(TRANSPORT_PROVIDERS_KEY, JSON.stringify(transportProviders));
+      localStorage.setItem(DELIVERY_RECORDS_KEY, JSON.stringify(deliveryRecords));
     } catch {
       // ignore storage quota errors
     }
@@ -1807,6 +1927,138 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addAudit("Admin", "Deleted service category", id);
   };
 
+  const updateDeliveryHQ = (hq: Omit<DeliveryHQConfig, "id">) => {
+    const updated: DeliveryHQConfig = {
+      id: "main-hq",
+      address: hq.address,
+      lat: hq.lat,
+      lng: hq.lng,
+      updatedAt: new Date().toISOString(),
+    };
+    setDeliveryHQ(updated);
+    syncToSupabase("upsert", "delivery_settings", {
+      record: {
+        id: updated.id,
+        address: updated.address,
+        lat: updated.lat,
+        lng: updated.lng,
+        updated_at: updated.updatedAt,
+      },
+    });
+    addAudit("Admin", "Updated HQ Delivery Location", `${updated.lat}, ${updated.lng}`);
+  };
+
+  const saveDeliveryTariffs = (tariffs: DeliveryTariffTier[]) => {
+    setDeliveryTariffs(tariffs);
+    tariffs.forEach((t, idx) => {
+      syncToSupabase("upsert", "delivery_tariffs", {
+        record: {
+          id: t.id,
+          min_km: t.minKm,
+          max_km: t.maxKm,
+          fee_kes: t.feeKES,
+          label: t.label,
+          sort_order: idx + 1,
+        },
+      });
+    });
+    addAudit("Admin", `Updated delivery tariff table (${tariffs.length} tiers)`, "delivery_tariffs");
+  };
+
+  const addTransportProvider = (
+    provider: Omit<TransportProvider, "id" | "createdAt">
+  ) => {
+    const created: TransportProvider = {
+      ...provider,
+      id: `tp-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setTransportProviders((prev) => [created, ...prev]);
+    syncToSupabase("upsert", "transport_providers", {
+      record: {
+        id: created.id,
+        name: created.name,
+        provider_type: created.providerType,
+        phone: created.phone,
+        service_areas: created.serviceAreas,
+        agreed_fare_kes: created.agreedFareKES,
+        active: created.active,
+      },
+    });
+    addAudit("Admin", `Added transport provider "${created.name}"`, created.id);
+  };
+
+  const updateTransportProvider = (
+    id: string,
+    updates: Partial<TransportProvider>
+  ) => {
+    setTransportProviders((prev) =>
+      prev.map((tp) => {
+        if (tp.id !== id) return tp;
+        const updated = { ...tp, ...updates };
+        syncToSupabase("upsert", "transport_providers", {
+          record: {
+            id: updated.id,
+            name: updated.name,
+            provider_type: updated.providerType,
+            phone: updated.phone,
+            service_areas: updated.serviceAreas,
+            agreed_fare_kes: updated.agreedFareKES,
+            active: updated.active,
+          },
+        });
+        return updated;
+      })
+    );
+  };
+
+  const deleteTransportProvider = (id: string) => {
+    setTransportProviders((prev) => prev.filter((tp) => tp.id !== id));
+    syncToSupabase("delete", "transport_providers", { matchColumn: "id", matchValue: id });
+    addAudit("Admin", "Deleted transport provider", id);
+  };
+
+  const upsertDeliveryRecord = (record: DeliveryRecord) => {
+    const updated: DeliveryRecord = { ...record, updatedAt: new Date().toISOString() };
+    setDeliveryRecords((prev) => {
+      const exists = prev.some((r) => r.orderRef === updated.orderRef);
+      return exists
+        ? prev.map((r) => (r.orderRef === updated.orderRef ? updated : r))
+        : [updated, ...prev];
+    });
+    syncToSupabase("upsert", "delivery_records", {
+      record: {
+        order_ref: updated.orderRef,
+        customer_name: updated.customerName,
+        destination_address: updated.destinationAddress,
+        destination_lat: updated.destinationLat,
+        destination_lng: updated.destinationLng,
+        road_distance_km: updated.roadDistanceKm,
+        route_status: updated.routeStatus,
+        customer_delivery_fee_kes: updated.customerDeliveryFeeKES,
+        manual_quote_required: updated.manualQuoteRequired,
+        revised_quote_kes: updated.revisedQuoteKES ?? null,
+        transport_mode: updated.transportMode,
+        primary_provider_id: updated.primaryProviderId ?? null,
+        final_mile_provider_id: updated.finalMileProviderId ?? null,
+        boda_cost_kes: updated.bodaCostKES,
+        matatu_cost_kes: updated.matatuCostKES,
+        collection_handling_kes: updated.collectionHandlingKES,
+        final_mile_cost_kes: updated.finalMileCostKES,
+        dispatch_approved: updated.dispatchApproved,
+        milestone: updated.milestone,
+        proof_of_delivery_note: updated.proofOfDeliveryNote ?? null,
+        delivered_at: updated.deliveredAt ?? null,
+        updated_at: updated.updatedAt,
+      },
+    });
+  };
+
+  const deleteDeliveryRecord = (orderRef: string) => {
+    setDeliveryRecords((prev) => prev.filter((r) => r.orderRef !== orderRef));
+    syncToSupabase("delete", "delivery_records", { matchColumn: "order_ref", matchValue: orderRef });
+  };
+
   const toggleWishlist = (productId: string) => {
     setWishlistIds((prev) =>
       prev.includes(productId)
@@ -1950,6 +2202,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         promoCodes,
         productReviews,
         adBanners,
+        deliveryHQ,
+        deliveryTariffs,
+        transportProviders,
+        deliveryRecords,
+        updateDeliveryHQ,
+        saveDeliveryTariffs,
+        addTransportProvider,
+        updateTransportProvider,
+        deleteTransportProvider,
+        upsertDeliveryRecord,
+        deleteDeliveryRecord,
         addAdBanner,
         deleteAdBanner,
         toggleWishlist,

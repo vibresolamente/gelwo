@@ -1,42 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck, ArrowRight } from "lucide-react";
 import StoreHeaderStrip from "@/components/store/StoreHeaderStrip";
 import LocationPickerMap from "@/components/maps/LocationPickerMap";
 import { useStore, SubmittedOrder } from "@/context/StoreContext";
-import { COMPANY, formatKES } from "@/data/company";
-
-function calculateDistanceKm(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const R = 6371; // Earth radius in km
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-function calculateDeliveryFeeKES(distanceKm: number): number {
-  if (distanceKm <= 1.5) return 0; // Free within 1.5 km
-  if (distanceKm <= 3) return 50; // KSh 50 within 3 km
-  const extraKm = Math.ceil(distanceKm - 3);
-  return 50 + extraKm * 20; // KSh 50 base + KSh 20 per extra km beyond 3 km
-}
+import { formatKES } from "@/data/company";
+import { lookupTariffForDistance } from "@/data/delivery";
 
 export default function CheckoutPage() {
-  const { cart, cartSubtotalKES, placeOrder, promoCodes, customer } = useStore();
+  const {
+    cart,
+    cartSubtotalKES,
+    placeOrder,
+    promoCodes,
+    customer,
+    deliveryHQ,
+    deliveryTariffs,
+    upsertDeliveryRecord,
+  } = useStore();
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -60,24 +43,83 @@ export default function CheckoutPage() {
   const [estate, setEstate] = useState("");
   const [street, setStreet] = useState("");
   const [deliveryInstructions, setDeliveryInstructions] = useState("");
-  const [deliveryLat, setDeliveryLat] = useState(0.268965);
-  const [deliveryLng, setDeliveryLng] = useState(34.750483);
+  const [deliveryLat, setDeliveryLat] = useState(deliveryHQ.lat);
+  const [deliveryLng, setDeliveryLng] = useState(deliveryHQ.lng);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  const [distanceKm, setDistanceKm] = useState<number | null>(null);
+  const [routeStatus, setRouteStatus] = useState<
+    "IDLE" | "LOADING" | "CALCULATED" | "UNAVAILABLE"
+  >("IDLE");
+  const [routeError, setRouteError] = useState<string | null>(null);
 
   const [submittedOrder, setSubmittedOrder] = useState<SubmittedOrder | null>(
     null
   );
 
-  const distanceKm = calculateDistanceKm(
-    COMPANY.contact.gps.lat,
-    COMPANY.contact.gps.lng,
-    deliveryLat,
-    deliveryLng
-  );
+  useEffect(() => {
+    if (fulfilmentMethod === "collection") {
+      setDistanceKm(0);
+      setRouteStatus("CALCULATED");
+      setRouteError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setRouteStatus("LOADING");
+    setRouteError(null);
+
+    fetch("/api/delivery/route", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fromLat: deliveryHQ.lat,
+        fromLng: deliveryHQ.lng,
+        toLat: deliveryLat,
+        toLng: deliveryLng,
+      }),
+    })
+      .then((r) => r.json())
+      .then((res) => {
+        if (cancelled) return;
+        if (res?.ok && typeof res.distanceKm === "number") {
+          setDistanceKm(res.distanceKm);
+          setRouteStatus("CALCULATED");
+          setRouteError(null);
+        } else {
+          setDistanceKm(null);
+          setRouteStatus("UNAVAILABLE");
+          setRouteError(
+            res?.error || "Road distance unavailable. Manual delivery quotation required."
+          );
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDistanceKm(null);
+        setRouteStatus("UNAVAILABLE");
+        setRouteError("Unable to reach road-routing service. Manual delivery quotation required.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [deliveryHQ.lat, deliveryHQ.lng, deliveryLat, deliveryLng, fulfilmentMethod]);
+
+  const tariffLookup =
+    fulfilmentMethod === "delivery" && routeStatus === "CALCULATED" && distanceKm !== null
+      ? lookupTariffForDistance(distanceKm, deliveryTariffs)
+      : { tier: null, feeKES: 0, manualQuoteRequired: fulfilmentMethod === "delivery" && routeStatus !== "CALCULATED" };
+
+  const manualQuoteRequired =
+    fulfilmentMethod === "delivery" &&
+    (routeStatus === "UNAVAILABLE" || tariffLookup.manualQuoteRequired);
+
   const deliveryFeeKES =
-    cart.length === 0 || fulfilmentMethod === "collection"
+    cart.length === 0 || fulfilmentMethod === "collection" || manualQuoteRequired
       ? 0
-      : calculateDeliveryFeeKES(distanceKm);
+      : tariffLookup.feeKES ?? 0;
+
   const activePromo = promoCodes.find(
     (p) => p.active && p.code === appliedPromoCode
   );
@@ -116,11 +158,45 @@ export default function CheckoutPage() {
       paymentPreference,
       deliveryLat,
       deliveryLng,
+      roadDistanceKm: distanceKm,
+      manualDeliveryQuote: manualQuoteRequired,
       items: cart,
       subtotalKES: cartSubtotalKES,
       deliveryFeeKES,
       totalKES,
     });
+
+    if (fulfilmentMethod === "delivery") {
+      upsertDeliveryRecord({
+        orderRef: order.orderRef,
+        customerName: fullName,
+        destinationAddress: `${street}, ${estate}, ${town}, ${county}`,
+        destinationLat: deliveryLat,
+        destinationLng: deliveryLng,
+        roadDistanceKm: distanceKm,
+        routeStatus:
+          routeStatus === "CALCULATED"
+            ? manualQuoteRequired
+              ? "MANUAL_QUOTATION"
+              : "CALCULATED"
+            : "UNAVAILABLE",
+        customerDeliveryFeeKES: deliveryFeeKES,
+        manualQuoteRequired,
+        revisedQuoteKES: null,
+        transportMode:
+          distanceKm !== null && distanceKm > 15 ? "matatu_parcel" : "boda_local",
+        primaryProviderId: null,
+        finalMileProviderId: null,
+        bodaCostKES: 0,
+        matatuCostKES: 0,
+        collectionHandlingKES: 0,
+        finalMileCostKES: 0,
+        dispatchApproved: !manualQuoteRequired,
+        milestone: "Pending Review",
+        createdAt: order.createdAt,
+      });
+    }
+
     setSubmittedOrder(order);
   };
 
@@ -480,23 +556,50 @@ export default function CheckoutPage() {
                   <span>{formatKES(cartSubtotalKES)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>
-                    Delivery / Collection{" "}
-                    {fulfilmentMethod === "delivery" && (
-                      <span className="text-[11px] text-slate-400">
-                        ({distanceKm.toFixed(1)} km from HQ)
-                      </span>
-                    )}
-                  </span>
-                  <span className={deliveryFeeKES === 0 ? "text-emerald-700 font-semibold" : ""}>
-                    {deliveryFeeKES === 0 ? "FREE" : formatKES(deliveryFeeKES)}
+                  <span>Delivery Distance (Road)</span>
+                  <span className="font-semibold text-brand-navy">
+                    {fulfilmentMethod === "collection"
+                      ? "Self-Collection"
+                      : routeStatus === "LOADING"
+                      ? "Calculating..."
+                      : distanceKm !== null
+                      ? `${distanceKm.toFixed(2)} km`
+                      : "Unavailable"}
                   </span>
                 </div>
-                {fulfilmentMethod === "delivery" && (
-                  <p className="text-[11px] text-slate-500 leading-snug">
-                    Distance pricing from Kakamega HQ: <strong>≤ 1.5 km = FREE</strong> •{" "}
-                    <strong>1.5–3 km = KSh 50</strong> •{" "}
-                    <strong>&gt; 3 km = KSh 50 + KSh 20/km</strong>.
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery Method</span>
+                  <span className="font-semibold text-brand-navy">
+                    {fulfilmentMethod === "collection"
+                      ? "HQ Self-Collection"
+                      : manualQuoteRequired
+                      ? "Manual Quotation"
+                      : distanceKm !== null && distanceKm > 15
+                      ? "Matatu Parcel"
+                      : "Boda Boda (Local)"}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery Charge</span>
+                  <span
+                    className={
+                      manualQuoteRequired
+                        ? "text-amber-700 font-semibold"
+                        : deliveryFeeKES === 0
+                        ? "text-emerald-700 font-semibold"
+                        : "font-semibold"
+                    }
+                  >
+                    {manualQuoteRequired
+                      ? "Manual Quote"
+                      : deliveryFeeKES === 0
+                      ? "FREE"
+                      : formatKES(deliveryFeeKES)}
+                  </span>
+                </div>
+                {routeError && fulfilmentMethod === "delivery" && (
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-snug">
+                    {routeError}
                   </p>
                 )}
                 {discountKES > 0 && (
