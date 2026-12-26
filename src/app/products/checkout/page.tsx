@@ -6,7 +6,34 @@ import { CheckCircle2, ShieldCheck, ArrowRight } from "lucide-react";
 import StoreHeaderStrip from "@/components/store/StoreHeaderStrip";
 import LocationPickerMap from "@/components/maps/LocationPickerMap";
 import { useStore, SubmittedOrder } from "@/context/StoreContext";
-import { formatKES } from "@/data/company";
+import { COMPANY, formatKES } from "@/data/company";
+
+function calculateDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const R = 6371; // Earth radius in km
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function calculateDeliveryFeeKES(distanceKm: number): number {
+  if (distanceKm <= 1.5) return 0; // Free within 1.5 km
+  if (distanceKm <= 3) return 50; // KSh 50 within 3 km
+  const extraKm = Math.ceil(distanceKm - 3);
+  return 50 + extraKm * 20; // KSh 50 base + KSh 20 per extra km beyond 3 km
+}
 
 export default function CheckoutPage() {
   const { cart, cartSubtotalKES, placeOrder, promoCodes, customer } = useStore();
@@ -41,8 +68,16 @@ export default function CheckoutPage() {
     null
   );
 
+  const distanceKm = calculateDistanceKm(
+    COMPANY.contact.gps.lat,
+    COMPANY.contact.gps.lng,
+    deliveryLat,
+    deliveryLng
+  );
   const deliveryFeeKES =
-    cart.length === 0 ? 0 : fulfilmentMethod === "delivery" ? 500 : 0;
+    cart.length === 0 || fulfilmentMethod === "collection"
+      ? 0
+      : calculateDeliveryFeeKES(distanceKm);
   const activePromo = promoCodes.find(
     (p) => p.active && p.code === appliedPromoCode
   );
@@ -445,9 +480,25 @@ export default function CheckoutPage() {
                   <span>{formatKES(cartSubtotalKES)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Delivery / Collection</span>
-                  <span>{formatKES(deliveryFeeKES)}</span>
+                  <span>
+                    Delivery / Collection{" "}
+                    {fulfilmentMethod === "delivery" && (
+                      <span className="text-[11px] text-slate-400">
+                        ({distanceKm.toFixed(1)} km from HQ)
+                      </span>
+                    )}
+                  </span>
+                  <span className={deliveryFeeKES === 0 ? "text-emerald-700 font-semibold" : ""}>
+                    {deliveryFeeKES === 0 ? "FREE" : formatKES(deliveryFeeKES)}
+                  </span>
                 </div>
+                {fulfilmentMethod === "delivery" && (
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    Distance pricing from Kakamega HQ: <strong>≤ 1.5 km = FREE</strong> •{" "}
+                    <strong>1.5–3 km = KSh 50</strong> •{" "}
+                    <strong>&gt; 3 km = KSh 50 + KSh 20/km</strong>.
+                  </p>
+                )}
                 {discountKES > 0 && (
                   <div className="flex justify-between text-emerald-700 font-semibold">
                     <span>Promo ({appliedPromoCode})</span>
