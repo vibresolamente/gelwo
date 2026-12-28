@@ -130,7 +130,9 @@ export interface SubmittedEnquiry {
   email: string;
   subject: string;
   details: string;
-  status: "Received";
+  status: "Received" | "Resolved";
+  adminResponse?: string;
+  resolved?: boolean;
 }
 
 export interface CustomerProfile {
@@ -354,6 +356,12 @@ interface StoreContextValue {
   submitEnquiry: (
     enqData: Omit<SubmittedEnquiry, "enquiryRef" | "createdAt" | "status">
   ) => SubmittedEnquiry;
+  respondToEnquiry: (
+    enquiryRef: string,
+    adminResponse: string,
+    resolved: boolean
+  ) => void;
+  deleteEnquiry: (enquiryRef: string) => void;
   loginCustomer: (profile: CustomerProfile) => void;
   logoutCustomer: () => void;
   updateCustomerProfile: (updates: Partial<CustomerProfile>) => void;
@@ -840,6 +848,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               agreedFareKES: Number(tp.agreed_fare_kes ?? 0),
               active: Boolean(tp.active ?? true),
               createdAt: tp.created_at ? String(tp.created_at) : undefined,
+            }))
+          );
+        }
+        if (Array.isArray(d.enquiries)) {
+          setEnquiries(
+            d.enquiries.map((e: Record<string, unknown>) => ({
+              enquiryRef: String(e.enquiry_ref),
+              createdAt: String(e.created_at || new Date().toISOString()),
+              type: (e.type as SubmittedEnquiry["type"]) || "General Enquiry",
+              fullName: String(e.full_name || ""),
+              email: String(e.email || ""),
+              phone: String(e.phone || ""),
+              subject: String(e.subject || ""),
+              details: String(e.details || ""),
+              status: (e.status as SubmittedEnquiry["status"]) || "Received",
+              adminResponse: e.admin_response ? String(e.admin_response) : undefined,
+              resolved: Boolean(e.resolved),
             }))
           );
         }
@@ -1413,9 +1438,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       enquiryRef: `GLW-ENQ-${Math.floor(100000 + Math.random() * 900000)}`,
       createdAt: new Date().toISOString(),
       status: "Received",
+      resolved: false,
     };
     setEnquiries((prev) => [newEnq, ...prev]);
+    syncToSupabase("upsert", "enquiries", {
+      record: {
+        enquiry_ref: newEnq.enquiryRef,
+        type: newEnq.type,
+        full_name: newEnq.fullName,
+        email: newEnq.email,
+        phone: newEnq.phone,
+        subject: newEnq.subject,
+        details: newEnq.details,
+        status: newEnq.status,
+        resolved: false,
+      },
+    });
     return newEnq;
+  };
+
+  const respondToEnquiry = (
+    enquiryRef: string,
+    adminResponse: string,
+    resolved: boolean
+  ) => {
+    const status = resolved ? "Resolved" : "Received";
+    setEnquiries((prev) =>
+      prev.map((e) =>
+        e.enquiryRef === enquiryRef ? { ...e, adminResponse, resolved, status } : e
+      )
+    );
+    syncToSupabase("update", "enquiries", {
+      matchColumn: "enquiry_ref",
+      matchValue: enquiryRef,
+      record: { admin_response: adminResponse, resolved, status },
+    });
+    addAudit(
+      "Admin",
+      resolved ? "Resolved enquiry" : "Responded to enquiry",
+      enquiryRef
+    );
+  };
+
+  const deleteEnquiry = (enquiryRef: string) => {
+    setEnquiries((prev) => prev.filter((e) => e.enquiryRef !== enquiryRef));
+    syncToSupabase("delete", "enquiries", {
+      matchColumn: "enquiry_ref",
+      matchValue: enquiryRef,
+    });
+    addAudit("Admin", "Deleted enquiry", enquiryRef);
   };
 
   const loginCustomer = (profile: CustomerProfile) => {
@@ -2242,6 +2313,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateReturnStatus,
         sendSupplierMessage,
         submitEnquiry,
+        respondToEnquiry,
+        deleteEnquiry,
         loginCustomer,
         logoutCustomer,
         updateCustomerProfile,

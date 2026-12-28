@@ -516,9 +516,11 @@ export default function CheckoutPage() {
                 <input
                   type="checkbox"
                   checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  required
-                  className="mt-0.5 accent-brand-violet"
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked);
+                    if (e.target.checked) setFormError(null);
+                  }}
+                  className="mt-0.5 w-4 h-4 accent-brand-violet shrink-0"
                 />
                 <span>
                   I accept GELWO Technologies&apos; Store Terms, Privacy,

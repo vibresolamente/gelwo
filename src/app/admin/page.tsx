@@ -87,6 +87,8 @@ export default function AdminPortalPage() {
     deleteQuote,
     deleteServiceRequest,
     deleteReturnRequest,
+    respondToEnquiry,
+    deleteEnquiry,
     sendDeliveryNote,
     deleteDeliveryNote,
     sendCustomerMessage,
@@ -213,6 +215,9 @@ export default function AdminPortalPage() {
   const [adTitle, setAdTitle] = useState("");
   const [adImg, setAdImg] = useState("");
   const [uploadingAdImg, setUploadingAdImg] = useState(false);
+  const [enquiryReplies, setEnquiryReplies] = useState<Record<string, string>>({});
+  const [prodAdminSearch, setProdAdminSearch] = useState("");
+  const [srvAdminSearch, setSrvAdminSearch] = useState("");
 
   // Dismissed Customer Activity Notifications (persisted in localStorage)
   const [dismissedNotifs, setDismissedNotifs] = useState<string[]>(() => {
@@ -583,6 +588,7 @@ export default function AdminPortalPage() {
                     { label: "Product Orders", count: orders.length, color: "bg-brand-violet" },
                     { label: "Service Orders", count: serviceRequests.length, color: "bg-brand-azure" },
                     { label: "Quotation Requests", count: quotes.length, color: "bg-brand-emerald" },
+                    { label: "Enquiries (All)", count: enquiries.length, color: "bg-pink-500" },
                     { label: "Supplier Purchase Orders", count: purchaseOrders.length, color: "bg-amber-500" },
                     { label: "Customer Messages", count: customerMessages.length, color: "bg-slate-700" },
                   ].map((row) => {
@@ -591,6 +597,7 @@ export default function AdminPortalPage() {
                       orders.length,
                       serviceRequests.length,
                       quotes.length,
+                      enquiries.length,
                       purchaseOrders.length,
                       customerMessages.length
                     );
@@ -611,6 +618,46 @@ export default function AdminPortalPage() {
                     );
                   })}
                 </div>
+                {/* Visual Financial Flow Bar Chart */}
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Financial Flow Graph (KSh)
+                  </div>
+                  {(() => {
+                    const orderRev = orders.reduce((s, o) => s + (o.subtotalKES || 0), 0);
+                    const deliveryFees = orders.reduce((s, o) => s + (o.deliveryFeeKES || 0), 0);
+                    const poSpend = purchaseOrders.reduce((s, p) => s + (p.costKES || 0), 0);
+                    const maxAmt = Math.max(1, orderRev, deliveryFees, poSpend);
+                    const bars = [
+                      { label: "Orders", value: orderRev, color: "bg-brand-violet" },
+                      { label: "Delivery", value: deliveryFees, color: "bg-brand-emerald" },
+                      { label: "PO Spend", value: poSpend, color: "bg-amber-500" },
+                    ];
+                    return (
+                      <div className="grid grid-cols-3 gap-3 items-end h-28 pt-2">
+                        {bars.map((b) => {
+                          const h = Math.max(8, Math.round((b.value / maxAmt) * 100));
+                          return (
+                            <div key={b.label} className="flex flex-col items-center gap-1 h-full justify-end">
+                              <span className="text-[10px] font-bold text-brand-navy truncate max-w-full">
+                                {formatKES(b.value)}
+                              </span>
+                              <div className="w-full max-w-[56px] bg-brand-cloud rounded-t-lg overflow-hidden h-16 flex items-end">
+                                <div
+                                  className={`w-full ${b.color} rounded-t-lg transition-all duration-500`}
+                                  style={{ height: `${h}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                {b.label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
                 <div className="pt-2 border-t border-slate-100 flex justify-between text-xs">
                   <span className="text-slate-500">Total Supplier PO Spend:</span>
                   <strong className="text-brand-navy">
@@ -618,6 +665,107 @@ export default function AdminPortalPage() {
                   </strong>
                 </div>
               </div>
+            </div>
+
+            {/* All Enquiries (Registered & Guest) */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-soft space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-brand-navy">
+                  <MessageSquare className="w-4 h-4 text-brand-azure" />
+                  All Customer &amp; Guest Enquiries ({enquiries.length})
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Shows every enquiry whether or not the sender has an account
+                </span>
+              </div>
+              {enquiries.length === 0 ? (
+                <p className="text-xs text-slate-500">No enquiries submitted yet.</p>
+              ) : (
+                <div className="space-y-3 max-h-96 overflow-y-auto">
+                  {enquiries.map((e) => (
+                    <div
+                      key={e.enquiryRef}
+                      className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                        e.resolved
+                          ? "bg-emerald-50/60 border-emerald-200"
+                          : "bg-brand-cloud border-slate-200"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className="font-mono text-brand-violet">{e.enquiryRef}</strong>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold">
+                              {e.type}
+                            </span>
+                            <strong className="text-brand-navy">{e.fullName}</strong>
+                            <span className="text-slate-500">
+                              ({e.email} • {e.phone})
+                            </span>
+                          </div>
+                          <div className="font-semibold text-brand-navy">{e.subject}</div>
+                          <div className="text-slate-700 break-words">{e.details}</div>
+                          {e.adminResponse && (
+                            <div className="text-emerald-800 bg-white border border-emerald-200 rounded-lg px-2.5 py-1 mt-1">
+                              <strong>Admin Response:</strong> {e.adminResponse}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(e.resolved)}
+                              onChange={(ev) =>
+                                respondToEnquiry(
+                                  e.enquiryRef,
+                                  enquiryReplies[e.enquiryRef] ?? e.adminResponse ?? "",
+                                  ev.target.checked
+                                )
+                              }
+                              className="accent-brand-emerald"
+                            />
+                            {e.resolved ? "Resolved ✓" : "Mark Solved"}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => deleteEnquiry(e.enquiryRef)}
+                            title="Delete enquiry"
+                            className="p-1.5 rounded-lg border border-red-200 bg-white text-brand-red hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <input
+                          value={enquiryReplies[e.enquiryRef] ?? ""}
+                          onChange={(ev) =>
+                            setEnquiryReplies((prev) => ({
+                              ...prev,
+                              [e.enquiryRef]: ev.target.value,
+                            }))
+                          }
+                          placeholder="Type response to this enquiry..."
+                          className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const msg = (enquiryReplies[e.enquiryRef] || "").trim();
+                            if (!msg) return;
+                            respondToEnquiry(e.enquiryRef, msg, Boolean(e.resolved));
+                            setEnquiryReplies((prev) => ({ ...prev, [e.enquiryRef]: "" }));
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-brand-navy text-white text-xs font-semibold hover:bg-brand-violet"
+                        >
+                          Save Response
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Live Admin Notifications Center */}
@@ -2016,7 +2164,16 @@ export default function AdminPortalPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {catalogProducts.map((p) => (
+                    {[...catalogProducts]
+                      .filter((p) => {
+                        const q = prodAdminSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return `${p.name} ${p.sku} ${p.categoryName} ${p.brand}`
+                          .toLowerCase()
+                          .includes(q);
+                      })
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((p) => (
                       <tr key={p.id}>
                         <td className="py-2.5 pr-4 font-mono">
                           <div>{p.sku}</div>
@@ -2293,7 +2450,22 @@ export default function AdminPortalPage() {
               </form>
 
               <div className="space-y-2">
-                {catalogServices.map((srv) => (
+                <input
+                  value={srvAdminSearch}
+                  onChange={(e) => setSrvAdminSearch(e.target.value)}
+                  placeholder="Search services (A–Z SEO quick locate)..."
+                  className="w-full sm:w-80 px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+                {[...catalogServices]
+                  .filter((srv) => {
+                    const q = srvAdminSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return `${srv.title} ${srv.categoryName || ""} ${srv.overview}`
+                      .toLowerCase()
+                      .includes(q);
+                  })
+                  .sort((a, b) => a.title.localeCompare(b.title))
+                  .map((srv) => (
                   <div
                     key={srv.slug}
                     className="p-3.5 rounded-xl bg-brand-cloud border border-slate-200 flex items-center justify-between gap-3 text-xs"

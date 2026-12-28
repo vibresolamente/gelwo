@@ -337,3 +337,18 @@ insert into delivery_tariffs (id, min_km, max_km, fee_kes, label, sort_order) va
   ('tier-6', 40, 60, 500, 'Above 40–60 km', 6),
   ('tier-7', 60, null, null, 'Above 60 km', 7)
 on conflict (id) do nothing;
+
+-- 12. Customer & Guest Enquiries (visible to Admin regardless of account)
+create table if not exists enquiries (
+  enquiry_ref text primary key,
+  type text not null default 'General Enquiry',
+  full_name text not null,
+  email text not null,
+  phone text not null,
+  subject text not null,
+  details text not null,
+  status text not null default 'Received',
+  admin_response text,
+  resolved boolean default false,
+  created_at timestamptz default now()
+);
