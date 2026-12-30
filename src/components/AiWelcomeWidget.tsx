@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bot, X, Send, Sparkles, MessageCircle, Volume2 } from "lucide-react";
-import { COMPANY } from "@/data/company";
+import { Bot, X, Send, Sparkles, MessageCircle, Volume2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { COMPANY, formatKES } from "@/data/company";
+import { useStore } from "@/context/StoreContext";
 
 type ChatMsg = {
   id: string;
   sender: "ai" | "user";
   text: string;
+  needsEscalation?: boolean;
 };
 
 const VOICE_WELCOME_TEXT =
@@ -62,11 +64,133 @@ function getAiReply(input: string): string {
 }
 
 export default function AiWelcomeWidget() {
+  const {
+    catalogProducts,
+    catalogServices,
+    deliveryTariffs,
+    orders,
+    serviceRequests,
+    quotes,
+    customer,
+    submitEnquiry,
+  } = useStore();
   const [open, setOpen] = useState(false);
   const [dismissedBanner, setDismissedBanner] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMsg[]>([WELCOME_MSG]);
+  const [escalatedRef, setEscalatedRef] = useState<string | null>(null);
   const spokenRef = useRef(false);
+
+  const solveRealtime = (raw: string): { text: string; needsEscalation?: boolean } => {
+    const q = raw.toLowerCase().trim();
+
+    // 1. Live Order / Service / Quote Reference Lookup
+    const refMatch = raw.toUpperCase().match(/GLW-(?:ORD|SRV|QT|ENQ|RET)-[A-Z0-9]+/);
+    if (refMatch) {
+      const ref = refMatch[0];
+      const ord = orders.find((o) => o.orderRef.toUpperCase() === ref);
+      if (ord) {
+        return {
+          text: `Order ${ord.orderRef} status: "${ord.status}". Total: ${formatKES(ord.totalKES)} (Delivery: ${formatKES(ord.deliveryFeeKES)}). Track full progress in your Customer Portal.`,
+        };
+      }
+      const srv = serviceRequests.find((s) => s.requestRef.toUpperCase() === ref);
+      if (srv) {
+        return {
+          text: `Service Request ${srv.requestRef} (${srv.serviceTitle}) status: "${srv.status}". Preferred date: ${srv.preferredDate}.`,
+        };
+      }
+      const qt = quotes.find((x) => x.quoteRef.toUpperCase() === ref);
+      if (qt) {
+        return {
+          text: `Quotation ${qt.quoteRef} status: "${qt.status}"${qt.quotedAmountKES ? ` — Quoted: ${formatKES(qt.quotedAmountKES)}` : ""}.`,
+        };
+      }
+      return {
+        text: `I couldn't find reference ${ref} in the live system yet. If you're sure it was submitted, click "Send to Admin" below so our team checks it immediately.`,
+        needsEscalation: true,
+      };
+    }
+
+    // 2. Live Delivery Tariff Lookup
+    if (q.includes("deliver") || q.includes("ship") || q.includes("transport") || q.includes("boda") || q.includes("matatu") || q.includes("km")) {
+      const summary = [...deliveryTariffs]
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((t) => `${t.label}: ${t.feeKES === null ? "Manual quote" : t.feeKES === 0 ? "FREE" : formatKES(t.feeKES)}`)
+        .join(" • ");
+      return {
+        text: `Our live road-distance delivery tariffs from HQ: ${summary}. Checkout calculates actual road distance automatically.`,
+      };
+    }
+
+    // 3. Live Product Search
+    const matchedProducts = catalogProducts.filter((p) => {
+      const hay = `${p.name} ${p.brand} ${p.categoryName} ${p.sku}`.toLowerCase();
+      return q.split(/\s+/).some((w) => w.length >= 3 && hay.includes(w));
+    });
+    if (matchedProducts.length > 0 && (q.includes("price") || q.includes("stock") || q.includes("buy") || q.includes("product") || q.includes("have") || q.includes("cost") || matchedProducts.length <= 3)) {
+      const list = matchedProducts
+        .slice(0, 3)
+        .map(
+          (p) =>
+            `${p.name} — ${p.priceKES !== null ? formatKES(p.priceKES) : "Quote on request"} (${p.stockQuantity ?? 0} in stock)`
+        )
+        .join(" | ");
+      return {
+        text: `Live store match (${matchedProducts.length}): ${list}. Visit Products / Store to add to cart or request a quote.`,
+      };
+    }
+
+    // 4. Live Service Search
+    const matchedServices = catalogServices.filter((s) => {
+      const hay = `${s.title} ${s.categoryName || ""} ${s.overview}`.toLowerCase();
+      return q.split(/\s+/).some((w) => w.length >= 3 && hay.includes(w));
+    });
+    if (matchedServices.length > 0 && (q.includes("service") || q.includes("install") || q.includes("repair") || matchedServices.length <= 3)) {
+      const list = matchedServices
+        .slice(0, 3)
+        .map((s) => `${s.title} (${s.engagementModel})`)
+        .join(" | ");
+      return {
+        text: `Live service divisions matching your request: ${list}. Open Services to submit a request.`,
+      };
+    }
+
+    // 5. Problem / Complaint / Escalation Detection
+    const isIssue = /(problem|issue|fail|error|broken|wrong|delay|missing|refund|cancel|urgent|stuck|complaint|can'?t|cannot|not working)/.test(q);
+    if (isIssue) {
+      return {
+        text: "I'm sorry you're experiencing this issue. Click \"Send to Admin\" below and I'll notify the GELWO Admin backend immediately with your message so a technician/agent resolves it.",
+        needsEscalation: true,
+      };
+    }
+
+    // 6. Standard real-time fallback + escalation option
+    const base = getAiReply(raw);
+    const isGeneral =
+      base.startsWith("Thank you for reaching out");
+    return { text: base, needsEscalation: isGeneral };
+  };
+
+  const handleEscalateToAdmin = (issueText: string) => {
+    const enq = submitEnquiry({
+      type: "General Enquiry",
+      fullName: customer?.fullName || "Website Visitor (AI Escalation)",
+      email: customer?.email || "visitor@gelwohq.co.ke",
+      phone: customer?.phone || "Not provided",
+      subject: "AI Escalation — Customer Needs Assistance",
+      details: issueText,
+    });
+    setEscalatedRef(enq.enquiryRef);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `esc-${Date.now()}`,
+        sender: "ai",
+        text: `Done! I've sent this directly to the GELWO Admin backend as ${enq.enquiryRef}. Our team will review and respond promptly.`,
+      },
+    ]);
+  };
 
   useEffect(() => {
     const triggerVoice = () => {
@@ -108,7 +232,13 @@ export default function AiWelcomeWidget() {
     if (!input.trim()) return;
     const userText = input.trim();
     const userMsg: ChatMsg = { id: `u-${Date.now()}`, sender: "user", text: userText };
-    const aiMsg: ChatMsg = { id: `a-${Date.now() + 1}`, sender: "ai", text: getAiReply(userText) };
+    const reply = solveRealtime(userText);
+    const aiMsg: ChatMsg = {
+      id: `a-${Date.now() + 1}`,
+      sender: "ai",
+      text: reply.text,
+      needsEscalation: reply.needsEscalation,
+    };
     setMessages((prev) => [...prev, userMsg, aiMsg]);
     setInput("");
   };
@@ -154,18 +284,40 @@ export default function AiWelcomeWidget() {
 
           {/* Messages */}
           <div className="p-3.5 space-y-2.5 max-h-64 overflow-y-auto bg-brand-cloud text-xs">
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`p-2.5 rounded-xl leading-relaxed ${
-                  m.sender === "ai"
-                    ? "bg-white border border-slate-200 text-brand-navy mr-6"
-                    : "bg-brand-gradient text-white ml-6"
-                }`}
-              >
-                {m.text}
+            {messages.map((m, idx) => (
+              <div key={m.id} className="space-y-1.5">
+                <div
+                  className={`p-2.5 rounded-xl leading-relaxed ${
+                    m.sender === "ai"
+                      ? "bg-white border border-slate-200 text-brand-navy mr-6"
+                      : "bg-brand-gradient text-white ml-6"
+                  }`}
+                >
+                  {m.text}
+                </div>
+                {m.needsEscalation && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prevUser = [...messages.slice(0, idx)]
+                        .reverse()
+                        .find((x) => x.sender === "user");
+                      handleEscalateToAdmin(prevUser?.text || m.text);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-brand-red text-[11px] font-bold hover:bg-red-100"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Send to Admin Backend
+                  </button>
+                )}
               </div>
             ))}
+            {escalatedRef && (
+              <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Escalated Ref: {escalatedRef}
+              </div>
+            )}
           </div>
 
           {/* Quick links */}
