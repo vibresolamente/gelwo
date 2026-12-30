@@ -79,6 +79,7 @@ export default function AiWelcomeWidget() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMsg[]>([WELCOME_MSG]);
   const [escalatedRef, setEscalatedRef] = useState<string | null>(null);
+  const [thinking, setThinking] = useState(false);
   const spokenRef = useRef(false);
 
   const solveRealtime = (raw: string): { text: string; needsEscalation?: boolean } => {
@@ -227,20 +228,54 @@ export default function AiWelcomeWidget() {
     }
   }, []);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || thinking) return;
     const userText = input.trim();
     const userMsg: ChatMsg = { id: `u-${Date.now()}`, sender: "user", text: userText };
-    const reply = solveRealtime(userText);
-    const aiMsg: ChatMsg = {
-      id: `a-${Date.now() + 1}`,
-      sender: "ai",
-      text: reply.text,
-      needsEscalation: reply.needsEscalation,
-    };
-    setMessages((prev) => [...prev, userMsg, aiMsg]);
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
     setInput("");
+    setThinking(true);
+
+    try {
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userText,
+          history: messages.slice(-8).map((m) => ({ sender: m.sender, text: m.text })),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok && data.reply) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now() + 1}`,
+            sender: "ai",
+            text: String(data.reply),
+            needsEscalation: Boolean(data.escalate),
+          },
+        ]);
+        return;
+      }
+    } catch {
+      // fallback to local real-time engine below
+    } finally {
+      setThinking(false);
+    }
+
+    const reply = solveRealtime(userText);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `a-${Date.now() + 1}`,
+        sender: "ai",
+        text: reply.text,
+        needsEscalation: reply.needsEscalation,
+      },
+    ]);
   };
 
   return (
@@ -312,6 +347,11 @@ export default function AiWelcomeWidget() {
                 )}
               </div>
             ))}
+            {thinking && (
+              <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500 mr-10 animate-pulse">
+                GELWO AI is thinking...
+              </div>
+            )}
             {escalatedRef && (
               <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
