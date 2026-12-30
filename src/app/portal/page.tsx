@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { COMPANY, formatKES } from "@/data/company";
+import { TRANSPORT_MODE_LABELS } from "@/data/delivery";
 import LiveRouteMap from "@/components/maps/LiveRouteMap";
 import {
   downloadOrderReceiptOrInvoice,
@@ -54,6 +55,8 @@ export default function CustomerPortalPage() {
     returnRequests,
     supportTickets,
     deliveryNotes,
+    deliveryRecords,
+    transportProviders,
     deleteDeliveryNote,
     customerMessages,
     wishlistIds,
@@ -830,6 +833,51 @@ export default function CustomerPortalPage() {
                               destLng={ord.deliveryLng}
                               currentLabel={ord.tracking.label}
                             />
+                            {(() => {
+                              const rec = deliveryRecords.find((d) => d.orderRef === ord.orderRef);
+                              if (!rec) return null;
+                              const provider = rec.primaryProviderId
+                                ? transportProviders.find((p) => p.id === rec.primaryProviderId)
+                                : null;
+                              return (
+                                <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-bold text-brand-navy">
+                                      Transport: {TRANSPORT_MODE_LABELS[rec.transportMode]}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-brand-azure/10 text-brand-azure font-bold text-[10px]">
+                                      {rec.milestone}
+                                    </span>
+                                  </div>
+                                  {provider ? (
+                                    <div className="text-slate-700">
+                                      <strong>{provider.name}</strong> ({provider.providerType.replace("_", " ")}) •{" "}
+                                      <a
+                                        href={`tel:${provider.phone}`}
+                                        className="font-semibold text-brand-violet hover:underline"
+                                      >
+                                        {provider.phone}
+                                      </a>
+                                      {provider.serviceAreas ? ` • ${provider.serviceAreas}` : ""}
+                                    </div>
+                                  ) : (
+                                    <div className="text-slate-500">
+                                      Transport provider assignment pending.
+                                    </div>
+                                  )}
+                                  {rec.roadDistanceKm !== null && (
+                                    <div className="text-[11px] text-slate-500">
+                                      Road distance: {rec.roadDistanceKm} km
+                                    </div>
+                                  )}
+                                  {rec.proofOfDeliveryNote && (
+                                    <div className="text-[11px] text-emerald-700 font-semibold">
+                                      Proof of Delivery: {rec.proofOfDeliveryNote}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
                       </div>
