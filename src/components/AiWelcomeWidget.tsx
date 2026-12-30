@@ -44,7 +44,10 @@ function speakWelcome() {
 }
 
 function getAiReply(input: string): string {
-  const q = input.toLowerCase();
+  const q = input.toLowerCase().trim();
+  if (/^(hi|hello|hey|habari|mambo|niaje|sasa|good\s*(morning|afternoon|evening)|greetings)[!.?,\s]*$/.test(q)) {
+    return `Hi! Welcome to ${COMPANY.name}! 👋 Securing Spaces. Powering Progress. Connecting Technology. How can I help you today?`;
+  }
   if (q.includes("product") || q.includes("store") || q.includes("buy") || q.includes("price")) {
     return "You can browse our verified ICT, biometric, solar, electrical, stationery, and branded products in the Products / Store page. Prices are listed in Kenyan Shillings (KES).";
   }
