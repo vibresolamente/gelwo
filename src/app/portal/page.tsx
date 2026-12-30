@@ -25,7 +25,8 @@ import {
   Heart,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
-import { formatKES } from "@/data/company";
+import { COMPANY, formatKES } from "@/data/company";
+import LiveRouteMap from "@/components/maps/LiveRouteMap";
 import {
   downloadOrderReceiptOrInvoice,
   downloadServiceReceiptOrInvoice,
@@ -820,11 +821,14 @@ export default function CustomerPortalPage() {
                                 Update Note: {ord.tracking.note}
                               </p>
                             )}
-                            <iframe
-                              title={`Live Tracking ${ord.orderRef}`}
-                              src={`https://maps.google.com/maps?q=${ord.tracking.lat},${ord.tracking.lng}&t=k&z=16&ie=UTF8&iwloc=&output=embed`}
-                              className="w-full h-44 rounded-xl border border-slate-200"
-                              loading="lazy"
+                            <LiveRouteMap
+                              originLat={COMPANY.contact.gps.lat}
+                              originLng={COMPANY.contact.gps.lng}
+                              currentLat={ord.tracking.lat}
+                              currentLng={ord.tracking.lng}
+                              destLat={ord.deliveryLat}
+                              destLng={ord.deliveryLng}
+                              currentLabel={ord.tracking.label}
                             />
                           </div>
                         )}

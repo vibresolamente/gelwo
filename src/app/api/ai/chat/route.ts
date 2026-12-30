@@ -54,10 +54,9 @@ export async function POST(req: NextRequest) {
         productsText = prods.data
           .map(
             (p) =>
-              `- ${p.name} (SKU: ${p.sku}, Brand: ${p.brand || "N/A"}, Cat: ${p.category_name}, Price: ${
-                p.price_kes !== null && p.price_kes !== undefined
-                  ? `KSh ${Number(p.price_kes).toLocaleString("en-KE")}`
-                  : "Quote on request"
+              `- ${p.name} (SKU: ${p.sku}, Brand: ${p.brand || "N/A"}, Cat: ${p.category_name}, Price: ${p.price_kes !== null && p.price_kes !== undefined
+                ? `KSh ${Number(p.price_kes).toLocaleString("en-KE")}`
+                : "Quote on request"
               }, Stock: ${p.stock_quantity ?? 0}, Warranty: ${p.warranty || "Standard"})`
           )
           .join("\n");
@@ -78,10 +77,9 @@ export async function POST(req: NextRequest) {
         tariffsText = tariffs.data
           .map(
             (t) =>
-              `${t.label}: ${
-                t.fee_kes === null || t.fee_kes === undefined
-                  ? "Manual quotation"
-                  : Number(t.fee_kes) === 0
+              `${t.label}: ${t.fee_kes === null || t.fee_kes === undefined
+                ? "Manual quotation"
+                : Number(t.fee_kes) === 0
                   ? "FREE"
                   : `KSh ${Number(t.fee_kes).toLocaleString("en-KE")}`
               }`
@@ -122,9 +120,8 @@ export async function POST(req: NextRequest) {
             .eq("quote_ref", ref)
             .maybeSingle();
           if (data) {
-            refLookupText = `LIVE QUOTE LOOKUP (${ref}): Status="${data.status}", QuotedAmount=${
-              data.quoted_amount_kes ? `KSh ${data.quoted_amount_kes}` : "Pending"
-            }.`;
+            refLookupText = `LIVE QUOTE LOOKUP (${ref}): Status="${data.status}", QuotedAmount=${data.quoted_amount_kes ? `KSh ${data.quoted_amount_kes}` : "Pending"
+              }.`;
           } else {
             refLookupText = `LIVE QUOTE LOOKUP (${ref}): Not found in database.`;
           }
@@ -167,17 +164,17 @@ Rules:
 
     const geminiRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
+    {
+      method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 350,
-          },
-        }),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 350,
+        },
+      }),
       }
     );
 
