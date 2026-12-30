@@ -37,6 +37,7 @@ export default function DeliveryManagementTab() {
     addTransportProvider,
     deleteTransportProvider,
     upsertDeliveryRecord,
+    deleteDeliveryRecord,
   } = useStore();
 
   const [hqAddress, setHqAddress] = useState(deliveryHQ.address);
@@ -489,6 +490,15 @@ export default function DeliveryManagementTab() {
                           <AlertTriangle className="w-3 h-3" /> Hold: Admin Review Required
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => deleteDeliveryRecord(r.orderRef)}
+                        title="Delete delivery record"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 bg-white text-brand-red text-[10px] font-bold hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Delete
+                      </button>
                     </div>
                   </div>
 
