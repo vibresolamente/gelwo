@@ -27,7 +27,6 @@ import { ORDER_STATUS_WORKFLOW, OrderStatus } from "@/data/storeCatalog";
 import { COMPANY, formatKES } from "@/data/company";
 import { downloadBlankQuotationForm } from "@/utils/receiptGenerator";
 import DeliveryManagementTab from "@/components/admin/DeliveryManagementTab";
-import MarketingHubTab from "@/components/admin/MarketingHubTab";
 
 type AdminTab =
   | "dashboard"
@@ -35,7 +34,6 @@ type AdminTab =
   | "catalogue"
   | "services"
   | "delivery"
-  | "marketing"
   | "suppliers"
   | "audit";
 
@@ -450,11 +448,6 @@ export default function AdminPortalPage() {
       id: "delivery",
       label: "Delivery & Pricing",
       icon: Truck,
-    },
-    {
-      id: "marketing",
-      label: "Marketing Hub",
-      icon: LayoutDashboard,
     },
     {
       id: "suppliers",
@@ -2519,8 +2512,6 @@ export default function AdminPortalPage() {
 
         {/* Active Supplier Accounts with Access Buttons & PO Operations */}
         {activeTab === "delivery" && <DeliveryManagementTab />}
-
-        {activeTab === "marketing" && <MarketingHubTab />}
 
         {activeTab === "suppliers" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
