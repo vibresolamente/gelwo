@@ -31,8 +31,17 @@ export default function CheckoutPage() {
     "delivery" | "collection"
   >("delivery");
   const [paymentPreference, setPaymentPreference] = useState<
-    "Cash on Delivery" | "Bank Transfer (KCB – Acc 1335480404)"
-  >("Cash on Delivery");
+    | "Cash on Delivery"
+    | "Bank Transfer (KCB – Acc 1335480404)"
+    | "Paystack (M-Pesa & Card)"
+  >("Paystack (M-Pesa & Card)");
+  const [paying, setPaying] = useState(false);
+  const [paystackVerified, setPaystackVerified] = useState<{
+    paid: boolean;
+    reference: string;
+    amountKES?: number | null;
+    channel?: string | null;
+  } | null>(null);
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -56,6 +65,26 @@ export default function CheckoutPage() {
   const [submittedOrder, setSubmittedOrder] = useState<SubmittedOrder | null>(
     null
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("paystack_ref") || params.get("reference");
+    if (!ref) return;
+    fetch(`/api/paystack/verify?reference=${encodeURIComponent(ref)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.ok) {
+          setPaystackVerified({
+            paid: Boolean(data.paid),
+            reference: ref,
+            amountKES: data.amountKES,
+            channel: data.channel,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (fulfilmentMethod === "collection") {
@@ -197,8 +226,86 @@ export default function CheckoutPage() {
       });
     }
 
+    if (paymentPreference === "Paystack (M-Pesa & Card)" && totalKES > 0) {
+      setPaying(true);
+      fetch("/api/paystack/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          amountKES: totalKES,
+          reference: order.orderRef,
+          fullName,
+          phone,
+        }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.ok && data.authorizationUrl) {
+            window.location.href = data.authorizationUrl;
+            return;
+          }
+          setPaying(false);
+          setFormError(
+            data?.error ||
+              "Paystack is not configured yet. Your order has been saved — add PAYSTACK_SECRET_KEY in Vercel to enable instant M-Pesa & Card payment."
+          );
+          setSubmittedOrder(order);
+        })
+        .catch(() => {
+          setPaying(false);
+          setSubmittedOrder(order);
+        });
+      return;
+    }
+
     setSubmittedOrder(order);
   };
+
+  if (paystackVerified) {
+    return (
+      <div className="bg-brand-cloud min-h-screen">
+        <StoreHeaderStrip />
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-8 sm:p-10 space-y-5 text-center">
+            <div
+              className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold ${
+                paystackVerified.paid
+                  ? "bg-emerald-50 border border-emerald-200 text-emerald-700"
+                  : "bg-amber-50 border border-amber-200 text-amber-800"
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {paystackVerified.paid ? "Payment Confirmed via Paystack!" : "Payment Pending / Incomplete"}
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-brand-navy">
+              Order Ref: {paystackVerified.reference}
+            </h1>
+            {paystackVerified.amountKES && (
+              <p className="text-sm text-slate-600">
+                Amount: <strong>{formatKES(paystackVerified.amountKES)}</strong>
+                {paystackVerified.channel ? ` • Paid via ${paystackVerified.channel}` : ""}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <Link
+                href="/portal"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-gradient text-white text-sm font-semibold"
+              >
+                Track in Customer Portal <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/products"
+                className="px-5 py-2.5 rounded-xl border border-slate-300 text-brand-navy text-sm font-semibold"
+              >
+                Continue Shopping
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (submittedOrder) {
     return (
@@ -503,6 +610,9 @@ export default function CheckoutPage() {
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-brand-cloud"
                 >
+                  <option value="Paystack (M-Pesa & Card)">
+                    Paystack — M-Pesa STK Push &amp; Visa/Mastercard (Instant)
+                  </option>
                   <option value="Cash on Delivery">
                     Cash on Delivery (Pay upon delivery/collection)
                   </option>
@@ -649,9 +759,14 @@ export default function CheckoutPage() {
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-xl bg-brand-gradient text-white text-sm font-semibold shadow-glow hover:opacity-95"
+                disabled={paying}
+                className="w-full py-3.5 rounded-xl bg-brand-gradient text-white text-sm font-semibold shadow-glow hover:opacity-95 disabled:opacity-60"
               >
-                Submit Order for Confirmation
+                {paying
+                  ? "Redirecting to Paystack..."
+                  : paymentPreference === "Paystack (M-Pesa & Card)"
+                  ? `Pay ${formatKES(totalKES)} with M-Pesa / Card`
+                  : "Submit Order for Confirmation"}
               </button>
             </div>
           </form>

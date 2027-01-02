@@ -57,7 +57,10 @@ export interface SubmittedOrder {
   street: string;
   deliveryInstructions?: string;
   fulfilmentMethod: "delivery" | "collection";
-  paymentPreference: "Cash on Delivery" | "Bank Transfer (KCB – Acc 1335480404)";
+  paymentPreference:
+    | "Cash on Delivery"
+    | "Bank Transfer (KCB – Acc 1335480404)"
+    | "Paystack (M-Pesa & Card)";
   deliveryLat?: number;
   deliveryLng?: number;
   roadDistanceKm?: number | null;
