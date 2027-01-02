@@ -14,9 +14,12 @@ import {
   Palette,
   BarChart3,
   Loader2,
+  Send,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { COMPANY } from "@/data/company";
+import PosterGenerator from "@/components/admin/PosterGenerator";
 import {
   CAMPAIGN_OBJECTIVES,
   MarketingContentItem,
@@ -39,8 +42,10 @@ const ALL_PLATFORMS: MarketingPlatform[] = [
 export default function MarketingHubTab() {
   const { catalogProducts, catalogServices } = useStore();
   const [subView, setSubView] = useState<
-    "studio" | "approvals" | "calendar" | "connections" | "analytics" | "brand"
+    "studio" | "poster" | "approvals" | "calendar" | "connections" | "analytics" | "brand"
   >("studio");
+  const [publishNotice, setPublishNotice] = useState<Record<string, string>>({});
+  const [publishingId, setPublishingId] = useState<string | null>(null);
 
   const [paused, setPaused] = useState(false);
   const [items, setItems] = useState<MarketingContentItem[]>([]);
@@ -170,6 +175,46 @@ export default function MarketingHubTab() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const publishNow = async (it: MarketingContentItem) => {
+    setPublishingId(it.id);
+    setPublishNotice((prev) => ({ ...prev, [it.id]: "" }));
+    try {
+      const res = await fetch("/api/marketing/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          platform: it.platform,
+          caption: it.caption,
+          hashtags: it.hashtags,
+          cta: it.cta,
+          paused,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok) {
+        updateStatus(it.id, "Published");
+        setPublishNotice((prev) => ({
+          ...prev,
+          [it.id]: `Published successfully (Ref: ${data.externalId || "OK"}).`,
+        }));
+      } else {
+        updateStatus(it.id, "Failed");
+        setPublishNotice((prev) => ({
+          ...prev,
+          [it.id]: data?.error || "Publish failed. Check platform credentials.",
+        }));
+      }
+    } catch {
+      updateStatus(it.id, "Failed");
+      setPublishNotice((prev) => ({
+        ...prev,
+        [it.id]: "Network error while publishing.",
+      }));
+    } finally {
+      setPublishingId(null);
+    }
+  };
+
   const pendingCount = items.filter((i) => i.status === "Awaiting Approval").length;
   const approvedCount = items.filter((i) => i.status === "Approved" || i.status === "Scheduled").length;
   const publishedCount = items.filter((i) => i.status === "Published").length;
@@ -205,6 +250,7 @@ export default function MarketingHubTab() {
       <div className="flex flex-wrap gap-2">
         {[
           { id: "studio", label: "AI Content Studio", icon: Sparkles },
+          { id: "poster", label: "Poster Studio (Free)", icon: ImageIcon },
           { id: "approvals", label: `Approval Centre (${pendingCount})`, icon: CheckCircle2 },
           { id: "calendar", label: "Content Calendar", icon: Calendar },
           { id: "connections", label: "Social Connections", icon: Share2 },
@@ -318,6 +364,9 @@ export default function MarketingHubTab() {
         </form>
       )}
 
+      {/* Free Built-in Poster Studio */}
+      {subView === "poster" && <PosterGenerator />}
+
       {/* Approval Centre */}
       {subView === "approvals" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
@@ -391,6 +440,17 @@ export default function MarketingHubTab() {
                     >
                       <Copy className="w-3 h-3" /> {copiedId === it.id ? "Copied!" : "Copy Post"}
                     </button>
+                    {it.status === "Approved" && (
+                      <button
+                        type="button"
+                        disabled={publishingId === it.id || paused}
+                        onClick={() => publishNow(it)}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-brand-navy text-white font-semibold disabled:opacity-50"
+                      >
+                        <Send className="w-3 h-3" />
+                        {publishingId === it.id ? "Publishing..." : "Publish Now"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => deleteItem(it.id)}
@@ -399,6 +459,17 @@ export default function MarketingHubTab() {
                       <Trash2 className="w-3 h-3" /> Delete
                     </button>
                   </div>
+                  {publishNotice[it.id] && (
+                    <div
+                      className={`p-2 rounded-lg text-[11px] font-semibold ${
+                        it.status === "Published"
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          : "bg-red-50 text-brand-red border border-red-200"
+                      }`}
+                    >
+                      {publishNotice[it.id]}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
