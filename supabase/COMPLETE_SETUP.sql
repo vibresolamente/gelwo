@@ -352,3 +352,57 @@ create table if not exists enquiries (
   resolved boolean default false,
   created_at timestamptz default now()
 );
+
+-- 13. Centralised AI Marketing Hub
+create table if not exists marketing_campaigns (
+  id text primary key,
+  name text not null,
+  objective text not null default 'Brand awareness',
+  target_audience text not null default 'Kakamega & Western Kenya Businesses',
+  item_type text not null default 'service',
+  item_ref text,
+  item_name text not null,
+  platforms jsonb default '[]'::jsonb,
+  description text,
+  start_date text,
+  end_date text,
+  status text not null default 'Generated',
+  created_at timestamptz default now()
+);
+
+create table if not exists marketing_content (
+  id text primary key,
+  campaign_id text,
+  platform text not null,
+  content_type text not null default 'post',
+  title text not null,
+  caption text not null,
+  hashtags text,
+  cta text,
+  visual_prompt text,
+  scheduled_for text,
+  status text not null default 'Awaiting Approval',
+  approved_at timestamptz,
+  published_at timestamptz,
+  reach int default 0,
+  engagements int default 0,
+  clicks int default 0,
+  created_at timestamptz default now()
+);
+
+create table if not exists marketing_connections (
+  platform text primary key,
+  connected boolean default false,
+  account_handle text,
+  auto_publish boolean default false,
+  notes text,
+  updated_at timestamptz default now()
+);
+
+insert into marketing_connections (platform, connected, auto_publish, notes) values
+  ('instagram', false, false, 'Requires Meta Graph API OAuth credentials'),
+  ('facebook', false, false, 'Requires Meta Graph API OAuth credentials'),
+  ('tiktok', false, false, 'Requires TikTok Content Posting API OAuth'),
+  ('whatsapp', false, false, 'Uses manual status copy or approved Business Platform templates'),
+  ('linkedin', false, false, 'Requires LinkedIn Marketing API OAuth')
+on conflict (platform) do nothing;
